@@ -8,8 +8,8 @@ spring:
   datasource:
    # only for local modification
     url: ${DB_URL:jdbc:mysql://localhost:3306/sampletracking}
-    username: ${DB_USERNAME:root}
-    password: ${DB_PASSWORD:}
+    username: ${DB_USERNAME:gallon}
+    password: ${DB_PASSWORD:3567851xY@}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
