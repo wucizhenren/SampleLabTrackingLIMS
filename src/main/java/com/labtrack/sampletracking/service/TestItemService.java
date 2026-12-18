@@ -1,6 +1,8 @@
 
 package com.labtrack.sampletracking.service;
 
+import com.labtrack.sampletracking.dto.request.TestItemRequest;
+import com.labtrack.sampletracking.dto.response.TestItemResponse;
 import com.labtrack.sampletracking.model.TestItem;
 import com.labtrack.sampletracking.repository.TestItemRepository;
 
@@ -9,167 +11,164 @@ import jakarta.persistence.EntityNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Service layer for test item operations.
+ */
 @Service
 @Transactional
 public class TestItemService {
 
     private final TestItemRepository testItemRepository;
 
-    public TestItemService(
-            TestItemRepository testItemRepository) {
+    public TestItemService(TestItemRepository testItemRepository) {
         this.testItemRepository = testItemRepository;
     }
 
     /**
      * 创建检验项目
      */
-    public TestItem createTestItem(TestItem testItem) {
+    public TestItemResponse createTestItem(TestItemRequest request) {
 
-        if (testItem == null) {
+        if (request == null) {
             throw new IllegalArgumentException(
-                    "Test item cannot be null");
+                    "Test item request cannot be null");
         }
 
-        if (testItem.getItemCode() == null ||
-                testItem.getItemCode().isBlank()) {
-            throw new IllegalArgumentException(
-                    "Item code cannot be empty");
-        }
+        // 检查项目编码是否已经存在
+        TestItem existingItem =
+                testItemRepository.findByItemCode(
+                        request.getItemCode());
 
-        if (testItem.getItemName() == null ||
-                testItem.getItemName().isBlank()) {
-            throw new IllegalArgumentException(
-                    "Item name cannot be empty");
-        }
-
-        if (testItem.getSpecimenType() == null ||
-                testItem.getSpecimenType().isBlank()) {
-            throw new IllegalArgumentException(
-                    "Specimen type cannot be empty");
-        }
-
-        if (testItemRepository.findByItemCode(
-                testItem.getItemCode()).isPresent()) {
+        if (existingItem != null) {
             throw new IllegalArgumentException(
                     "Item code already exists: "
-                            + testItem.getItemCode());
+                            + request.getItemCode());
         }
 
-        if (testItem.getEnabled() == null) {
-            testItem.setEnabled(true);
-        }
+        TestItem testItem = new TestItem();
 
-        return testItemRepository.save(testItem);
+        testItem.setItemCode(request.getItemCode());
+        testItem.setItemName(request.getItemName());
+        testItem.setSpecimenType(request.getSpecimenType());
+        testItem.setContainerType(request.getContainerType());
+        testItem.setDescription(request.getDescription());
+
+        // 数据库中 enabled 默认值为 1
+        testItem.setEnabled(1);
+
+        TestItem savedItem = testItemRepository.save(testItem);
+
+        return convertToResponse(savedItem);
     }
 
     /**
      * 根据 ID 查询检验项目
      */
     @Transactional(readOnly = true)
-    public TestItem getTestItemById(Long id) {
+    public TestItemResponse getTestItemById(Long id) {
 
-        return testItemRepository.findById(id)
+        TestItem testItem = testItemRepository.findById(id)
                 .orElseThrow(() ->
                         new EntityNotFoundException(
-                                "Test item not found: " + id));
+                                "Test item not found with ID: " + id));
+
+        return convertToResponse(testItem);
     }
 
     /**
      * 查询全部检验项目
      */
     @Transactional(readOnly = true)
-    public List<TestItem> getAllTestItems() {
+    public List<TestItemResponse> getAllTestItems() {
 
-        return testItemRepository.findAll();
+        List<TestItem> testItems = testItemRepository.findAll();
+
+        return convertToResponseList(testItems);
     }
 
     /**
      * 根据项目名称搜索
      */
     @Transactional(readOnly = true)
-    public List<TestItem> searchByName(String itemName) {
+    public List<TestItemResponse> searchByName(String itemName) {
 
-        if (itemName == null || itemName.isBlank()) {
-            return getAllTestItems();
+        List<TestItem> testItems;
+
+        if (itemName == null || itemName.trim().isEmpty()) {
+            testItems = testItemRepository.findAll();
+        } else {
+            testItems = testItemRepository.findByItemName(
+                    itemName.trim());
         }
 
-        return testItemRepository.findByItemName(
-                itemName.trim());
+        return convertToResponseList(testItems);
     }
 
     /**
      * 根据样本类型搜索检验项目
      */
     @Transactional(readOnly = true)
-    public List<TestItem> searchBySpecimenType(
+    public List<TestItemResponse> searchBySpecimenType(
             String specimenType) {
 
         if (specimenType == null ||
-                specimenType.isBlank()) {
+                specimenType.trim().isEmpty()) {
             throw new IllegalArgumentException(
                     "Specimen type cannot be empty");
         }
 
-        return testItemRepository.findBySpecimenType(
-                specimenType.trim());
+        List<TestItem> testItems =
+                testItemRepository.findBySpecimenType(
+                        specimenType.trim());
+
+        return convertToResponseList(testItems);
     }
 
     /**
      * 修改检验项目信息
      */
-    public TestItem updateTestItem(
+    public TestItemResponse updateTestItem(
             Long id,
-            TestItem updatedTestItem) {
+            TestItemRequest request) {
 
-        if (updatedTestItem == null) {
+        if (request == null) {
             throw new IllegalArgumentException(
-                    "Updated test item cannot be null");
+                    "Test item request cannot be null");
         }
 
-        TestItem existingItem = getTestItemById(id);
+        TestItem existingItem = testItemRepository.findById(id)
+                .orElseThrow(() ->
+                        new EntityNotFoundException(
+                                "Test item not found with ID: " + id));
 
-        if (updatedTestItem.getItemCode() == null ||
-                updatedTestItem.getItemCode().isBlank()) {
+        // 检查新编码是否与其他项目重复
+        TestItem itemWithSameCode =
+                testItemRepository.findByItemCode(
+                        request.getItemCode());
+
+        if (itemWithSameCode != null &&
+                !itemWithSameCode.getId().equals(id)) {
+
             throw new IllegalArgumentException(
-                    "Item code cannot be empty");
+                    "Item code already exists: "
+                            + request.getItemCode());
         }
 
-        if (updatedTestItem.getItemName() == null ||
-                updatedTestItem.getItemName().isBlank()) {
-            throw new IllegalArgumentException(
-                    "Item name cannot be empty");
-        }
+        existingItem.setItemCode(request.getItemCode());
+        existingItem.setItemName(request.getItemName());
+        existingItem.setSpecimenType(request.getSpecimenType());
+        existingItem.setContainerType(request.getContainerType());
+        existingItem.setDescription(request.getDescription());
 
-        if (updatedTestItem.getSpecimenType() == null ||
-                updatedTestItem.getSpecimenType().isBlank()) {
-            throw new IllegalArgumentException(
-                    "Specimen type cannot be empty");
-        }
+        // 不修改 enabled，保留原有启用状态
 
-        testItemRepository.findByItemCode(
-                updatedTestItem.getItemCode())
-                .ifPresent(item -> {
-                    if (!item.getId().equals(id)) {
-                        throw new IllegalArgumentException(
-                                "Item code already exists: "
-                                        + updatedTestItem.getItemCode());
-                    }
-                });
+        TestItem updatedItem =
+                testItemRepository.save(existingItem);
 
-        existingItem.setItemCode(
-                updatedTestItem.getItemCode());
-        existingItem.setItemName(
-                updatedTestItem.getItemName());
-        existingItem.setSpecimenType(
-                updatedTestItem.getSpecimenType());
-        existingItem.setContainerType(
-                updatedTestItem.getContainerType());
-        existingItem.setDescription(
-                updatedTestItem.getDescription());
-
-        return testItemRepository.save(existingItem);
+        return convertToResponse(updatedItem);
     }
 
     /**
@@ -178,15 +177,19 @@ public class TestItemService {
     @Transactional(readOnly = true)
     public boolean checkItemEnabled(Long id) {
 
-        TestItem testItem = getTestItemById(id);
+        TestItem testItem = testItemRepository.findById(id)
+                .orElseThrow(() ->
+                        new EntityNotFoundException(
+                                "Test item not found with ID: " + id));
 
-        return Boolean.TRUE.equals(testItem.getEnabled());
+        return Integer.valueOf(1).equals(
+                testItem.getEnabled());
     }
 
     /**
      * 修改检验项目启用状态
      */
-    public TestItem updateEnabled(
+    public TestItemResponse updateEnabled(
             Long id,
             Boolean enabled) {
 
@@ -195,9 +198,60 @@ public class TestItemService {
                     "Enabled status cannot be null");
         }
 
-        TestItem testItem = getTestItemById(id);
-        testItem.setEnabled(enabled);
+        TestItem testItem = testItemRepository.findById(id)
+                .orElseThrow(() ->
+                        new EntityNotFoundException(
+                                "Test item not found with ID: " + id));
 
-        return testItemRepository.save(testItem);
+        // Boolean 转换为数据库使用的 Integer
+        testItem.setEnabled(enabled ? 1 : 0);
+
+        TestItem updatedItem =
+                testItemRepository.save(testItem);
+
+        return convertToResponse(updatedItem);
+    }
+
+    /**
+     * 将 TestItem 转换为 TestItemResponse
+     */
+    private TestItemResponse convertToResponse(TestItem testItem) {
+
+        if (testItem == null) {
+            return null;
+        }
+
+        TestItemResponse response = new TestItemResponse();
+
+        response.setId(testItem.getId());
+        response.setItemCode(testItem.getItemCode());
+        response.setItemName(testItem.getItemName());
+        response.setSpecimenType(testItem.getSpecimenType());
+        response.setContainerType(testItem.getContainerType());
+        response.setDescription(testItem.getDescription());
+
+        response.setEnabled(
+                Integer.valueOf(1).equals(testItem.getEnabled()));
+
+        return response;
+    }
+
+    /**
+     * 将 TestItem 列表转换为 TestItemResponse 列表
+     */
+    private List<TestItemResponse> convertToResponseList(
+            List<TestItem> testItems) {
+
+        List<TestItemResponse> responses = new ArrayList<>();
+
+        if (testItems == null) {
+            return responses;
+        }
+
+        for (TestItem testItem : testItems) {
+            responses.add(convertToResponse(testItem));
+        }
+
+        return responses;
     }
 }

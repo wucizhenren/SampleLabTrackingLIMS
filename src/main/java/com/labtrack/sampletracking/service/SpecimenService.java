@@ -1,17 +1,21 @@
 
 package com.labtrack.sampletracking.service;
 
+import com.labtrack.sampletracking.dto.request.SpecimenRequest;
+import com.labtrack.sampletracking.dto.request.SpecimenStatusRequest;
+import com.labtrack.sampletracking.dto.request.SpecimenUpdateRequest;
+import com.labtrack.sampletracking.dto.response.SpecimenResponse;
+import com.labtrack.sampletracking.model.OrderItem;
 import com.labtrack.sampletracking.model.Specimen;
 import com.labtrack.sampletracking.model.SpecimenOrderItem;
-import com.labtrack.sampletracking.model.OrderItem;
-
-import com.labtrack.sampletracking.repository.SpecimenRepository;
-import com.labtrack.sampletracking.repository.SpecimenOrderItemRepository;
 import com.labtrack.sampletracking.repository.OrderItemRepository;
-
+import com.labtrack.sampletracking.repository.SpecimenOrderItemRepository;
+import com.labtrack.sampletracking.repository.SpecimenRepository;
+import com.labtrack.sampletracking.util.ConvertUtil;
 import com.labtrack.sampletracking.util.NumberGenerator;
 
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.validation.constraints.NotNull;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,8 +23,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
+import java.util.stream.Collectors;
 
+/**
+ * Service layer for specimen operations.
+ */
 @Service
 @Transactional
 public class SpecimenService {
@@ -28,256 +35,284 @@ public class SpecimenService {
     private final SpecimenRepository specimenRepository;
     private final SpecimenOrderItemRepository specimenOrderItemRepository;
     private final OrderItemRepository orderItemRepository;
-    private final NumberGenerator numberGenerator;
     private final SpecimenStateMachine specimenStateMachine;
+    private final SpecimenEventService specimenEventService;
+    private final ConvertUtil convertUtil;
 
     public SpecimenService(
             SpecimenRepository specimenRepository,
             SpecimenOrderItemRepository specimenOrderItemRepository,
             OrderItemRepository orderItemRepository,
-            NumberGenerator numberGenerator,
-            SpecimenStateMachine specimenStateMachine) {
+            SpecimenStateMachine specimenStateMachine,
+            SpecimenEventService specimenEventService) {
 
         this.specimenRepository = specimenRepository;
         this.specimenOrderItemRepository = specimenOrderItemRepository;
         this.orderItemRepository = orderItemRepository;
-        this.numberGenerator = numberGenerator;
         this.specimenStateMachine = specimenStateMachine;
+        this.specimenEventService = specimenEventService;
+        this.convertUtil = new ConvertUtil();
     }
 
     /**
-     * 创建样本
+     * 创建样本。
+     *
+     * @param request 样本创建请求
+     * @return 创建后的样本信息
      */
-    public Specimen createSpecimen(Specimen specimen) {
+    public SpecimenResponse createSpecimen(SpecimenRequest request) {
+
+        Specimen specimen = new Specimen();
+
+        specimen.setSpecimenNo(NumberGenerator.generateSpecimenNo());
+        specimen.setPatientId(request.getPatientId());
+        specimen.setSpecimenType(request.getSpecimenType());
+        specimen.setContainerType(request.getContainerType());
+
+        // SpecimenRequest 不包含 collectedAt，由系统记录采集时间。
+        specimen.setCollectedAt(LocalDateTime.now());
+
+        specimen.setCollectorId(request.getCollectorId());
+        specimen.setCurrentStatus(specimenStateMachine.getInitialStatus());
+        specimen.setQualityStatus("PENDING");
+        specimen.setCurrentLocation(request.getCurrentLocation());
+        specimen.setStorageTemperature(request.getStorageTemperature());
+        specimen.setExpireAt(request.getExpireAt());
+        specimen.setRemark(request.getRemark());
+
+        Specimen savedSpecimen = specimenRepository.save(specimen);
+
+        // 建立样本与检验申请项目的关联。
+        if (request.getOrderItemIds() != null
+                && !request.getOrderItemIds().isEmpty()) {
+
+            linkOrderItems(
+                    savedSpecimen.getId(),
+                    request.getOrderItemIds()
+            );
+        }
+
+        return convertUtil.convertToSpecimenResponse(savedSpecimen);
+    }
+
+    /**
+     * 根据 ID 查询样本。
+     *
+     * @param id 样本 ID
+     * @return 样本信息
+     */
+    @NotNull
+    @Transactional(readOnly = true)
+    public SpecimenResponse getSpecimenById(Long id) {
+
+        Specimen specimen = specimenRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Specimen not found with ID: " + id));
+
+        return convertUtil.convertToSpecimenResponse(specimen);
+    }
+
+    /**
+     * 根据样本编号查询样本。
+     *
+     * @param specimenNo 样本编号
+     * @return 样本信息
+     */
+    @NotNull
+    @Transactional(readOnly = true)
+    public SpecimenResponse getSpecimenByNo(String specimenNo) {
+
+        Specimen specimen =
+                specimenRepository.findBySpecimenNo(specimenNo);
 
         if (specimen == null) {
-            throw new IllegalArgumentException(
-                    "Specimen cannot be null");
+            throw new EntityNotFoundException(
+                    "Specimen not found with number: " + specimenNo);
         }
 
-        if (specimen.getPatientId() == null) {
-            throw new IllegalArgumentException(
-                    "Patient ID is required");
-        }
-
-        if (specimen.getSpecimenType() == null ||
-                specimen.getSpecimenType().isBlank()) {
-            throw new IllegalArgumentException(
-                    "Specimen type cannot be empty");
-        }
-
-        if (specimen.getCollectedAt() == null) {
-            throw new IllegalArgumentException(
-                    "Collection time is required");
-        }
-
-        specimen.setSpecimenNo(numberGenerator.generateSpecimenNo());
-
-        if (specimen.getCurrentStatus() == null ||
-                specimen.getCurrentStatus().isBlank()) {
-            specimen.setCurrentStatus(
-                    specimenStateMachine.getInitialStatus());
-        }
-
-        if (specimen.getQualityStatus() == null ||
-                specimen.getQualityStatus().isBlank()) {
-            specimen.setQualityStatus("PENDING");
-        }
-
-        return specimenRepository.save(specimen);
+        return convertUtil.convertToSpecimenResponse(specimen);
     }
 
     /**
-     * 根据 ID 查询样本
-     */
-    @Transactional(readOnly = true)
-    public Specimen getSpecimenById(Long specimenId) {
-
-        return specimenRepository.findById(specimenId)
-                .orElseThrow(() ->
-                        new EntityNotFoundException(
-                                "Specimen not found: " + specimenId));
-    }
-
-    /**
-     * 根据样本编号查询样本
-     */
-    @Transactional(readOnly = true)
-    public Specimen getSpecimenByNo(String specimenNo) {
-
-        if (specimenNo == null || specimenNo.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Specimen number cannot be empty");
-        }
-
-        return specimenRepository.findBySpecimenNo(
-                        specimenNo.trim())
-                .orElseThrow(() ->
-                        new EntityNotFoundException(
-                                "Specimen not found: " + specimenNo));
-    }
-
-    /**
-     * 查询全部样本
-     */
-    @Transactional(readOnly = true)
-    public List<Specimen> getAllSpecimens() {
-
-        return specimenRepository.findAll();
-    }
-
-    /**
-     * 根据患者 ID 和样本状态搜索样本
+     * 查询所有样本。
      *
-     * 两个参数均为空时返回全部样本；
-     * 只传一个参数时按该参数筛选；
-     * 两个参数均传入时取交集。
+     * @return 样本列表
      */
     @Transactional(readOnly = true)
-    public List<Specimen> searchSpecimens(
+    public List<SpecimenResponse> getAllSpecimens() {
+
+        List<Specimen> specimens = specimenRepository.findAll();
+
+        return convertUtil.convertToSpecimenResponse(specimens);
+    }
+
+    /**
+     * 搜索样本。
+     *
+     * 支持根据患者 ID、样本状态和样本类型筛选。
+     *
+     * @param patientId 患者 ID
+     * @param currentStatus 样本当前状态
+     * @param specimenType 样本类型
+     * @return 符合条件的样本列表
+     */
+    @Transactional(readOnly = true)
+    public List<SpecimenResponse> searchSpecimens(
             Long patientId,
-            String currentStatus) {
+            String currentStatus,
+            String specimenType) {
 
-        if (patientId == null &&
-                (currentStatus == null || currentStatus.isBlank())) {
-            return getAllSpecimens();
-        }
+        List<Specimen> specimens = specimenRepository.findAll();
 
-        if (patientId != null &&
-                (currentStatus == null || currentStatus.isBlank())) {
-            return specimenRepository.findByPatientId(patientId);
-        }
+        List<Specimen> filteredSpecimens = specimens.stream()
+                .filter(specimen ->
+                        patientId == null
+                                || patientId.equals(specimen.getPatientId()))
+                .filter(specimen ->
+                        currentStatus == null
+                                || currentStatus.trim().isEmpty()
+                                || currentStatus.equals(
+                                        specimen.getCurrentStatus()))
+                .filter(specimen ->
+                        specimenType == null
+                                || specimenType.trim().isEmpty()
+                                || specimenType.equals(
+                                        specimen.getSpecimenType()))
+                .collect(Collectors.toList());
 
-        if (patientId == null) {
-            return specimenRepository.findByCurrentStatus(
-                    currentStatus.trim());
-        }
-
-        List<Specimen> patientSpecimens =
-                specimenRepository.findByPatientId(patientId);
-
-        List<Specimen> result = new ArrayList<>();
-
-        for (Specimen specimen : patientSpecimens) {
-            if (currentStatus.trim().equals(
-                    specimen.getCurrentStatus())) {
-                result.add(specimen);
-            }
-        }
-
-        return result;
+        return convertUtil.convertToSpecimenResponse(filteredSpecimens);
     }
 
     /**
-     * 修改样本基本信息
+     * 修改样本基本信息。
+     *
+     * @param id 样本 ID
+     * @param request 样本更新请求
+     * @return 更新后的样本信息
      */
-    public Specimen updateSpecimenInfo(
-            Long specimenId,
-            Specimen updatedSpecimen) {
+    public SpecimenResponse updateSpecimenInfo(
+            Long id,
+            SpecimenUpdateRequest request) {
 
-        if (updatedSpecimen == null) {
-            throw new IllegalArgumentException(
-                    "Updated specimen cannot be null");
-        }
+        Specimen specimen = specimenRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Specimen not found with ID: " + id));
 
-        Specimen existingSpecimen =
-                getSpecimenById(specimenId);
+        specimen.setSpecimenType(request.getSpecimenType());
+        specimen.setContainerType(request.getContainerType());
+        specimen.setCollectorId(request.getCollectorId());
+        specimen.setCurrentLocation(request.getCurrentLocation());
+        specimen.setStorageTemperature(request.getStorageTemperature());
+        specimen.setExpireAt(request.getExpireAt());
+        specimen.setRemark(request.getRemark());
 
-        if (updatedSpecimen.getSpecimenType() == null ||
-                updatedSpecimen.getSpecimenType().isBlank()) {
-            throw new IllegalArgumentException(
-                    "Specimen type cannot be empty");
-        }
+        Specimen updatedSpecimen = specimenRepository.save(specimen);
 
-        if (updatedSpecimen.getPatientId() == null) {
-            throw new IllegalArgumentException(
-                    "Patient ID is required");
-        }
-
-        existingSpecimen.setPatientId(
-                updatedSpecimen.getPatientId());
-        existingSpecimen.setSpecimenType(
-                updatedSpecimen.getSpecimenType());
-        existingSpecimen.setContainerType(
-                updatedSpecimen.getContainerType());
-        existingSpecimen.setCollectedAt(
-                updatedSpecimen.getCollectedAt());
-        existingSpecimen.setCollectorId(
-                updatedSpecimen.getCollectorId());
-        existingSpecimen.setCurrentLocation(
-                updatedSpecimen.getCurrentLocation());
-        existingSpecimen.setStorageTemperature(
-                updatedSpecimen.getStorageTemperature());
-        existingSpecimen.setExpireAt(
-                updatedSpecimen.getExpireAt());
-        existingSpecimen.setRemark(
-                updatedSpecimen.getRemark());
-
-        return specimenRepository.save(existingSpecimen);
+        return convertUtil.convertToSpecimenResponse(updatedSpecimen);
     }
 
     /**
-     * 更新样本生命周期状态
+     * 更新样本生命周期状态。
+     *
+     * 状态更新和流转事件记录在同一个事务中。
+     *
+     * @param id 样本 ID
+     * @param request 状态更新请求
+     * @return 更新后的样本信息
      */
-    public Specimen updateSpecimenStatus(
-            Long specimenId,
-            String newStatus) {
+    public SpecimenResponse updateSpecimenStatus(
+            Long id,
+            SpecimenStatusRequest request) {
 
-        if (newStatus == null || newStatus.isBlank()) {
-            throw new IllegalArgumentException(
-                    "New status cannot be empty");
-        }
+        Specimen specimen = specimenRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Specimen not found with ID: " + id));
 
-        Specimen specimen = getSpecimenById(specimenId);
+        String oldStatus = specimen.getCurrentStatus();
+        String newStatus = request.getTargetStatus();
 
+        // 使用状态机校验状态转换是否合法。
         specimenStateMachine.validateTransition(
-                specimen.getCurrentStatus(),
-                newStatus);
+                oldStatus,
+                newStatus
+        );
 
         specimen.setCurrentStatus(newStatus);
 
-        return specimenRepository.save(specimen);
+        if (request.getLocation() != null) {
+            specimen.setCurrentLocation(request.getLocation());
+        }
+
+        Specimen updatedSpecimen = specimenRepository.save(specimen);
+
+        // 记录样本状态变更事件。
+        // 当前状态更新和事件记录处于同一事务中。
+        specimenEventService.recordEvent(
+                id,
+                "STATUS_CHANGED",
+                oldStatus,
+                newStatus,
+                request.getOperatorId(),
+                LocalDateTime.now(),
+                request.getLocation(),
+                request.getDescription(),
+                null
+        );
+
+        return convertUtil.convertToSpecimenResponse(updatedSpecimen);
     }
 
     /**
-     * 更新样本质量状态
+     * 更新样本质量状态。
+     *
+     * @param id 样本 ID
+     * @param qualityStatus 新的质量状态
+     * @return 更新后的样本信息
      */
-    public Specimen updateQualityStatus(
-            Long specimenId,
+    public SpecimenResponse updateQualityStatus(
+            Long id,
             String qualityStatus) {
 
-        if (qualityStatus == null ||
-                qualityStatus.isBlank()) {
+        if (qualityStatus == null || qualityStatus.trim().isEmpty()) {
             throw new IllegalArgumentException(
                     "Quality status cannot be empty");
         }
 
-        Specimen specimen = getSpecimenById(specimenId);
+        Specimen specimen = specimenRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Specimen not found with ID: " + id));
 
         specimen.setQualityStatus(qualityStatus);
 
-        return specimenRepository.save(specimen);
+        Specimen updatedSpecimen = specimenRepository.save(specimen);
+
+        return convertUtil.convertToSpecimenResponse(updatedSpecimen);
     }
 
     /**
-     * 将检验申请项目关联到样本
+     * 建立样本与检验申请项目的关联。
+     *
+     * @param specimenId 样本 ID
+     * @param orderItemIds 检验申请项目 ID 列表
+     * @return 新建立的关联记录
      */
     public List<SpecimenOrderItem> linkOrderItems(
             Long specimenId,
             List<Long> orderItemIds) {
 
+        specimenRepository.findById(specimenId)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Specimen not found with ID: " + specimenId));
+
+        List<SpecimenOrderItem> result = new ArrayList<>();
+
         if (orderItemIds == null || orderItemIds.isEmpty()) {
-            throw new IllegalArgumentException(
-                    "Order item IDs cannot be empty");
+            return result;
         }
 
-        Specimen specimen = getSpecimenById(specimenId);
-
+        // 查询当前样本已经关联的项目。
         List<SpecimenOrderItem> existingLinks =
-                specimenOrderItemRepository.findBySpecimenId(
-                        specimenId);
-
-        List<SpecimenOrderItem> newLinks = new ArrayList<>();
+                specimenOrderItemRepository.findBySpecimenId(specimenId);
 
         for (Long orderItemId : orderItemIds) {
 
@@ -286,36 +321,39 @@ public class SpecimenService {
                         "Order item ID cannot be null");
             }
 
+            // 检查申请项目是否存在。
+            OrderItem orderItem = orderItemRepository.findById(orderItemId)
+                    .orElseThrow(() -> new EntityNotFoundException(
+                            "Order item not found with ID: " + orderItemId));
+
+            // 避免重复建立关联。
             boolean alreadyLinked = existingLinks.stream()
                     .anyMatch(link ->
-                            link.getOrderItem() != null &&
-                            Objects.equals(
-                                    link.getOrderItem().getId(),
-                                    orderItemId));
+                            orderItemId.equals(link.getOrderItemId()));
 
             if (alreadyLinked) {
                 continue;
             }
 
-            OrderItem orderItem = orderItemRepository.findById(
-                    orderItemId)
-                    .orElseThrow(() ->
-                            new EntityNotFoundException(
-                                    "Order item not found: " + orderItemId));
-
             SpecimenOrderItem link = new SpecimenOrderItem();
-            link.setSpecimen(specimen);
-            link.setOrderItem(orderItem);
-            link.setLinkedAt(LocalDateTime.now());
+            link.setSpecimenId(specimenId);
+            link.setOrderItemId(orderItem.getId());
 
-            newLinks.add(link);
+            SpecimenOrderItem savedLink =
+                    specimenOrderItemRepository.save(link);
+
+            result.add(savedLink);
+            existingLinks.add(savedLink);
         }
 
-        return specimenOrderItemRepository.saveAll(newLinks);
+        return result;
     }
 
     /**
-     * 查询样本关联的检验申请项目
+     * 查询样本关联的检验申请项目。
+     *
+     * @param specimenId 样本 ID
+     * @return 样本与申请项目的关联记录
      */
     @Transactional(readOnly = true)
     public List<SpecimenOrderItem> getSpecimenOrderItems(
@@ -323,10 +361,9 @@ public class SpecimenService {
 
         if (!specimenRepository.existsById(specimenId)) {
             throw new EntityNotFoundException(
-                    "Specimen not found: " + specimenId);
+                    "Specimen not found with ID: " + specimenId);
         }
 
-        return specimenOrderItemRepository.findBySpecimenId(
-                specimenId);
+        return specimenOrderItemRepository.findBySpecimenId(specimenId);
     }
 }

@@ -1,24 +1,26 @@
 
 package com.labtrack.sampletracking.service;
 
+import com.labtrack.sampletracking.dto.request.DoctorRequest;
+import com.labtrack.sampletracking.dto.response.DoctorResponse;
 import com.labtrack.sampletracking.model.Doctor;
 import com.labtrack.sampletracking.repository.DoctorRepository;
+import com.labtrack.sampletracking.util.NumberGenerator;
 
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.validation.constraints.NotNull;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
- * Doctor service.
+ * Service layer for all Doctor Operations.
  *
- * Responsible for:
- * 1. Creating doctor information.
- * 2. Retrieving doctor information.
- * 3. Searching doctors.
- * 4. Updating doctor information.
+ * Responsible for creating, querying, searching
+ * and updating doctor information.
  */
 @Service
 @Transactional
@@ -26,117 +28,151 @@ public class DoctorService {
 
     private final DoctorRepository doctorRepository;
 
+    /**
+     * Constructor injection.
+     */
     public DoctorService(DoctorRepository doctorRepository) {
         this.doctorRepository = doctorRepository;
     }
 
     /**
      * Create a new doctor.
+     *
+     * @param request Doctor information from controller
+     * @return Created DoctorResponse object
      */
-    public Doctor createDoctor(Doctor doctor) {
+    public DoctorResponse createDoctor(DoctorRequest request) {
 
-        if (doctor == null) {
-            throw new IllegalArgumentException(
-                    "Doctor cannot be null.");
-        }
+        Doctor doctor = new Doctor();
 
-        if (doctor.getDoctorNo() == null
-                || doctor.getDoctorNo().isBlank()) {
-            throw new IllegalArgumentException(
-                    "Doctor number cannot be empty.");
-        }
+        doctor.setDoctorNo(NumberGenerator.generateDoctorNo());
+        doctor.setDoctorName(request.getDoctorName());
+        doctor.setDepartment(request.getDepartment());
+        doctor.setTitle(request.getTitle());
+        doctor.setPhone(request.getPhone());
+        doctor.setEnabled(1);
 
-        // Check whether the doctor number already exists.
-        if (doctorRepository.findByDoctorNo(
-                doctor.getDoctorNo()).isPresent()) {
+        Doctor savedDoctor = doctorRepository.save(doctor);
 
-            throw new IllegalArgumentException(
-                    "Doctor number already exists: "
-                            + doctor.getDoctorNo());
-        }
-
-        return doctorRepository.save(doctor);
+        return convertToDoctorResponse(savedDoctor);
     }
 
     /**
      * Get a doctor by ID.
+     *
+     * @param id Doctor ID
+     * @return DoctorResponse object
      */
+    @NotNull
     @Transactional(readOnly = true)
-    public Doctor getDoctorById(Long id) {
+    public DoctorResponse getDoctorById(Long id) {
 
-        return doctorRepository.findById(id)
+        Doctor doctor = doctorRepository.findById(id)
                 .orElseThrow(() ->
                         new EntityNotFoundException(
                                 "Doctor not found with ID: " + id));
+
+        return convertToDoctorResponse(doctor);
     }
 
     /**
      * Get all doctors.
+     *
+     * @return List of DoctorResponse objects
      */
     @Transactional(readOnly = true)
-    public List<Doctor> getAllDoctors() {
+    public List<DoctorResponse> getAllDoctors() {
 
-        return doctorRepository.findAll();
+        List<Doctor> doctors = doctorRepository.findAll();
+
+        return convertToDoctorResponse(doctors);
     }
 
     /**
      * Search doctors by name.
+     *
+     * @param doctorName Doctor name to search
+     * @return List of matching DoctorResponse objects
      */
     @Transactional(readOnly = true)
-    public List<Doctor> searchDoctors(String doctorName) {
+    public List<DoctorResponse> searchDoctors(String doctorName) {
 
-        if (doctorName == null || doctorName.isBlank()) {
+        if (doctorName == null || doctorName.trim().isEmpty()) {
             return getAllDoctors();
         }
 
-        return doctorRepository.findByDoctorName(
-                doctorName.trim());
+        List<Doctor> doctors =
+                doctorRepository.findByDoctorName(doctorName.trim());
+
+        return convertToDoctorResponse(doctors);
     }
 
     /**
      * Update doctor information.
+     *
+     * @param id Doctor ID
+     * @param request Updated doctor information
+     * @return Updated DoctorResponse object
      */
-    public Doctor updateDoctor(Long id, Doctor updatedDoctor) {
+    public DoctorResponse updateDoctor(
+            Long id,
+            DoctorRequest request) {
 
-        if (updatedDoctor == null) {
-            throw new IllegalArgumentException(
-                    "Updated doctor information cannot be null.");
+        Doctor doctor = doctorRepository.findById(id)
+                .orElseThrow(() ->
+                        new EntityNotFoundException(
+                                "Doctor not found with ID: " + id));
+
+        doctor.setDoctorName(request.getDoctorName());
+        doctor.setDepartment(request.getDepartment());
+        doctor.setTitle(request.getTitle());
+        doctor.setPhone(request.getPhone());
+
+        Doctor updatedDoctor = doctorRepository.save(doctor);
+
+        return convertToDoctorResponse(updatedDoctor);
+    }
+
+    /**
+     * Convert one Doctor object to DoctorResponse.
+     *
+     * @param doctor Doctor entity
+     * @return DoctorResponse object
+     */
+    private DoctorResponse convertToDoctorResponse(Doctor doctor) {
+
+        if (doctor == null) {
+            return null;
         }
 
-        Doctor existingDoctor = getDoctorById(id);
+        DoctorResponse response = new DoctorResponse();
 
-        String newDoctorNo = updatedDoctor.getDoctorNo();
+        response.setId(doctor.getId());
+        response.setDoctorNo(doctor.getDoctorNo());
+        response.setDoctorName(doctor.getDoctorName());
+        response.setDepartment(doctor.getDepartment());
+        response.setTitle(doctor.getTitle());
+        response.setPhone(doctor.getPhone());
+        response.setEnabled(
+                doctor.getEnabled() != null
+                        && doctor.getEnabled() == 1
+        );
+        response.setCreatedAt(doctor.getCreatedAt());
 
-        if (newDoctorNo == null || newDoctorNo.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Doctor number cannot be empty.");
-        }
+        return response;
+    }
 
-        // Check whether the new doctor number
-        // belongs to another doctor.
-        if (!existingDoctor.getDoctorNo().equals(newDoctorNo)) {
+    /**
+     * Convert a list of Doctor objects to DoctorResponse objects.
+     *
+     * @param doctors List of Doctor entities
+     * @return List of DoctorResponse objects
+     */
+    private List<DoctorResponse> convertToDoctorResponse(
+            List<Doctor> doctors) {
 
-            if (doctorRepository.findByDoctorNo(
-                    newDoctorNo).isPresent()) {
-
-                throw new IllegalArgumentException(
-                        "Doctor number already exists: "
-                                + newDoctorNo);
-            }
-        }
-
-        existingDoctor.setDoctorNo(newDoctorNo);
-        existingDoctor.setDoctorName(
-                updatedDoctor.getDoctorName());
-        existingDoctor.setDepartment(
-                updatedDoctor.getDepartment());
-        existingDoctor.setTitle(
-                updatedDoctor.getTitle());
-        existingDoctor.setPhone(
-                updatedDoctor.getPhone());
-        existingDoctor.setEnabled(
-                updatedDoctor.getEnabled());
-
-        return doctorRepository.save(existingDoctor);
+        return doctors.stream()
+                .map(this::convertToDoctorResponse)
+                .collect(Collectors.toList());
     }
 }

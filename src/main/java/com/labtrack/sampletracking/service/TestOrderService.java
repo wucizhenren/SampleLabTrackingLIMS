@@ -1,23 +1,32 @@
 
 package com.labtrack.sampletracking.service;
 
-import com.labtrack.sampletracking.model.TestOrder;
+import com.labtrack.sampletracking.dto.request.TestOrderRequest;
+import com.labtrack.sampletracking.dto.response.TestOrderResponse;
 import com.labtrack.sampletracking.model.OrderItem;
 import com.labtrack.sampletracking.model.TestItem;
-
-import com.labtrack.sampletracking.repository.TestOrderRepository;
+import com.labtrack.sampletracking.model.TestOrder;
 import com.labtrack.sampletracking.repository.OrderItemRepository;
 import com.labtrack.sampletracking.repository.TestItemRepository;
+import com.labtrack.sampletracking.repository.TestOrderRepository;
+import com.labtrack.sampletracking.util.ConvertUtil;
+import com.labtrack.sampletracking.util.NumberGenerator;
 
 import jakarta.persistence.EntityNotFoundException;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
+/**
+ * Service layer for test order operations.
+ */
 @Service
 @Transactional
 public class TestOrderService {
@@ -25,6 +34,7 @@ public class TestOrderService {
     private final TestOrderRepository testOrderRepository;
     private final OrderItemRepository orderItemRepository;
     private final TestItemRepository testItemRepository;
+    private final ConvertUtil convertUtil;
 
     public TestOrderService(
             TestOrderRepository testOrderRepository,
@@ -34,121 +44,123 @@ public class TestOrderService {
         this.testOrderRepository = testOrderRepository;
         this.orderItemRepository = orderItemRepository;
         this.testItemRepository = testItemRepository;
+        this.convertUtil = new ConvertUtil();
     }
 
     /**
      * 创建检验申请单
      */
-    public TestOrder createOrder(TestOrder testOrder) {
+    public TestOrderResponse createOrder(TestOrderRequest request) {
 
-        if (testOrder == null) {
-            throw new IllegalArgumentException(
-                    "Test order cannot be null");
-        }
+        validateOrder(request);
 
-        validateOrder(testOrder);
+        TestOrder order = new TestOrder();
 
-        if (testOrder.getOrderNo() == null ||
-                testOrder.getOrderNo().isBlank()) {
-            throw new IllegalArgumentException(
-                    "Order number cannot be empty");
-        }
+        order.setOrderNo(NumberGenerator.generateOrderNo());
+        order.setPatientId(request.getPatientId());
+        order.setEncounterId(request.getEncounterId());
+        order.setDoctorId(request.getDoctorId());
+        order.setRemark(request.getRemark());
+        order.setStatus("PENDING");
 
-        if (testOrderRepository.findByOrderNo(
-                testOrder.getOrderNo()).isPresent()) {
-            throw new IllegalArgumentException(
-                    "Order number already exists: "
-                            + testOrder.getOrderNo());
-        }
+        TestOrder savedOrder = testOrderRepository.save(order);
 
-        if (testOrder.getCreatedAt() == null) {
-            testOrder.setCreatedAt(LocalDateTime.now());
-        }
+        addOrderItems(savedOrder.getId(), request.getTestItemIds());
 
-        if (testOrder.getStatus() == null ||
-                testOrder.getStatus().isBlank()) {
-            testOrder.setStatus("PENDING");
-        }
-
-        return testOrderRepository.save(testOrder);
+        return getOrderResponse(savedOrder);
     }
 
     /**
-     * 根据 ID 查询申请单
+     * 根据 ID 查询检验申请单
      */
     @Transactional(readOnly = true)
-    public TestOrder getOrderById(Long orderId) {
+    public TestOrderResponse getOrderById(Long id) {
 
-        return testOrderRepository.findById(orderId)
+        TestOrder order = testOrderRepository.findById(id)
                 .orElseThrow(() ->
                         new EntityNotFoundException(
-                                "Test order not found: " + orderId));
+                                "Test order not found with ID: " + id));
+
+        return getOrderResponse(order);
     }
 
     /**
-     * 查询患者的所有检验申请
+     * 查询患者的检验申请单
      */
     @Transactional(readOnly = true)
-    public List<TestOrder> getOrdersByPatient(Long patientId) {
+    public List<TestOrderResponse> getOrdersByPatient(Long patientId) {
 
-        if (patientId == null) {
-            throw new IllegalArgumentException(
-                    "Patient ID cannot be null");
-        }
+        List<TestOrder> orders =
+                testOrderRepository.findByPatientId(patientId);
 
-        return testOrderRepository.findByPatientId(patientId);
+        return convertOrdersToResponse(orders);
     }
 
     /**
-     * 查询医生开立的所有检验申请
+     * 查询医生开立的检验申请单
      */
     @Transactional(readOnly = true)
-    public List<TestOrder> getOrdersByDoctor(Long doctorId) {
+    public List<TestOrderResponse> getOrdersByDoctor(Long doctorId) {
 
-        if (doctorId == null) {
-            throw new IllegalArgumentException(
-                    "Doctor ID cannot be null");
-        }
+        List<TestOrder> orders =
+                testOrderRepository.findByDoctorId(doctorId);
 
-        return testOrderRepository.findByDoctorId(doctorId);
+        return convertOrdersToResponse(orders);
     }
 
     /**
-     * 更新申请单状态
+     * 更新检验申请单状态
      */
-    public TestOrder updateOrderStatus(
-            Long orderId,
-            String newStatus) {
+    public TestOrderResponse updateOrderStatus(
+            Long id,
+            String updatedStatus) {
 
-        if (newStatus == null || newStatus.isBlank()) {
+        if (updatedStatus == null || updatedStatus.trim().isEmpty()) {
             throw new IllegalArgumentException(
                     "Order status cannot be empty");
         }
 
-        TestOrder testOrder = getOrderById(orderId);
+        TestOrder order = testOrderRepository.findById(id)
+                .orElseThrow(() ->
+                        new EntityNotFoundException(
+                                "Test order not found with ID: " + id));
 
-        testOrder.setStatus(newStatus.trim());
+        order.setStatus(updatedStatus.trim());
 
-        return testOrderRepository.save(testOrder);
+        TestOrder updatedOrder = testOrderRepository.save(order);
+
+        return getOrderResponse(updatedOrder);
     }
 
     /**
-     * 为申请单添加检验项目
-     *
-     * 一个申请单可以包含多个检验项目。
+     * 为检验申请单添加检验项目
      */
-    public List<OrderItem> addOrderItems(
+    public TestOrderResponse addOrderItems(
             Long orderId,
             List<Long> testItemIds) {
 
+        TestOrder order = testOrderRepository.findById(orderId)
+                .orElseThrow(() ->
+                        new EntityNotFoundException(
+                                "Test order not found with ID: " + orderId));
+
         if (testItemIds == null || testItemIds.isEmpty()) {
             throw new IllegalArgumentException(
-                    "Test item list cannot be empty");
+                    "Test item IDs cannot be empty");
         }
 
-        TestOrder testOrder = getOrderById(orderId);
+        // 检查当前申请单中已经关联的项目
+        List<OrderItem> existingItems =
+                orderItemRepository.findByOrderId(orderId);
 
-        List<OrderItem> orderItems = new ArrayList<>();
+        Set<Long> existingTestItemIds = new HashSet<>();
+
+        for (OrderItem item : existingItems) {
+            existingTestItemIds.add(item.getTestItemId());
+        }
+
+        // 防止本次请求中出现重复项目
+        Set<Long> requestItemIds = new HashSet<>();
 
         for (Long testItemId : testItemIds) {
 
@@ -157,67 +169,153 @@ public class TestOrderService {
                         "Test item ID cannot be null");
             }
 
-            TestItem testItem = testItemRepository.findById(
-                    testItemId)
+            if (!requestItemIds.add(testItemId)) {
+                throw new IllegalArgumentException(
+                        "Duplicate test item ID: " + testItemId);
+            }
+
+            if (existingTestItemIds.contains(testItemId)) {
+                throw new IllegalArgumentException(
+                        "Test item already exists in this order: "
+                                + testItemId);
+            }
+
+            TestItem testItem = testItemRepository.findById(testItemId)
                     .orElseThrow(() ->
                             new EntityNotFoundException(
-                                    "Test item not found: "
+                                    "Test item not found with ID: "
                                             + testItemId));
 
-            if (!Boolean.TRUE.equals(testItem.getEnabled())) {
+            if (!Integer.valueOf(1).equals(testItem.getEnabled())) {
                 throw new IllegalArgumentException(
-                        "Test item is disabled: "
-                                + testItem.getItemName());
+                        "Test item is disabled: " + testItemId);
             }
 
             OrderItem orderItem = new OrderItem();
-
-            orderItem.setOrder(testOrder);
-            orderItem.setTestItem(testItem);
+            orderItem.setOrderId(orderId);
+            orderItem.setTestItemId(testItemId);
             orderItem.setStatus("PENDING");
-            orderItem.setCreatedAt(LocalDateTime.now());
 
-            orderItems.add(orderItem);
+            orderItemRepository.save(orderItem);
         }
 
-        return orderItemRepository.saveAll(orderItems);
+        return getOrderResponse(order);
     }
 
     /**
-     * 校验检验申请单
+     * 校验检验申请单及其检验项目
      */
-    public void validateOrder(TestOrder testOrder) {
+    public void validateOrder(TestOrderRequest request) {
 
-        if (testOrder == null) {
+        if (request == null) {
             throw new IllegalArgumentException(
-                    "Test order cannot be null");
+                    "Test order request cannot be null");
         }
 
-        if (testOrder.getPatientId() == null) {
+        if (request.getPatientId() == null ||
+                request.getPatientId() <= 0) {
             throw new IllegalArgumentException(
-                    "Patient ID cannot be null");
+                    "Invalid patient ID");
         }
 
-        if (testOrder.getDoctorId() == null) {
+        if (request.getTestItemIds() == null ||
+                request.getTestItemIds().isEmpty()) {
             throw new IllegalArgumentException(
-                    "Doctor ID cannot be null");
+                    "Test item IDs cannot be empty");
         }
 
-        if (testOrder.getStatus() != null &&
-                !testOrder.getStatus().isBlank()) {
+        Set<Long> testItemIds = new HashSet<>();
 
-            List<String> validStatuses = List.of(
-                    "PENDING",
-                    "IN_PROGRESS",
-                    "COMPLETED",
-                    "CANCELLED"
-            );
+        for (Long testItemId : request.getTestItemIds()) {
 
-            if (!validStatuses.contains(testOrder.getStatus())) {
+            if (testItemId == null || testItemId <= 0) {
                 throw new IllegalArgumentException(
-                        "Invalid order status: "
-                                + testOrder.getStatus());
+                        "Invalid test item ID");
+            }
+
+            if (!testItemIds.add(testItemId)) {
+                throw new IllegalArgumentException(
+                        "Duplicate test item ID: " + testItemId);
+            }
+
+            TestItem testItem = testItemRepository.findById(testItemId)
+                    .orElseThrow(() ->
+                            new EntityNotFoundException(
+                                    "Test item not found with ID: "
+                                            + testItemId));
+
+            if (!Integer.valueOf(1).equals(testItem.getEnabled())) {
+                throw new IllegalArgumentException(
+                        "Test item is disabled: " + testItemId);
             }
         }
+    }
+
+    /**
+     * 删除检验申请单
+     */
+    public void deleteOrder(Long id) {
+
+        TestOrder order = testOrderRepository.findById(id)
+                .orElseThrow(() ->
+                        new EntityNotFoundException(
+                                "Test order not found with ID: " + id));
+
+        // 先删除申请项目，再删除申请单
+        List<OrderItem> orderItems =
+                orderItemRepository.findByOrderId(id);
+
+        if (!orderItems.isEmpty()) {
+            orderItemRepository.deleteAll(orderItems);
+        }
+
+        testOrderRepository.delete(order);
+    }
+
+    /**
+     * 查询申请单及其关联项目，并转换为 Response DTO
+     */
+    private TestOrderResponse getOrderResponse(TestOrder order) {
+
+        List<OrderItem> orderItems =
+                orderItemRepository.findByOrderId(order.getId());
+
+        Map<Long, TestItem> testItemsById = new HashMap<>();
+
+        for (OrderItem orderItem : orderItems) {
+
+            Long testItemId = orderItem.getTestItemId();
+
+            if (!testItemsById.containsKey(testItemId)) {
+                testItemRepository.findById(testItemId)
+                        .ifPresent(testItem ->
+                                testItemsById.put(testItemId, testItem));
+            }
+        }
+
+        return convertUtil.convertToOrderResponse(
+                order,
+                orderItems,
+                testItemsById
+        );
+    }
+
+    /**
+     * 将申请单列表转换为 Response DTO 列表
+     */
+    private List<TestOrderResponse> convertOrdersToResponse(
+            List<TestOrder> orders) {
+
+        List<TestOrderResponse> responses = new ArrayList<>();
+
+        if (orders == null) {
+            return responses;
+        }
+
+        for (TestOrder order : orders) {
+            responses.add(getOrderResponse(order));
+        }
+
+        return responses;
     }
 }

@@ -1,15 +1,20 @@
 
 package com.labtrack.sampletracking.service;
 
+import com.labtrack.sampletracking.dto.request.PatientRequest;
+import com.labtrack.sampletracking.dto.response.PatientResponse;
 import com.labtrack.sampletracking.model.Patient;
 import com.labtrack.sampletracking.repository.PatientRepository;
+import com.labtrack.sampletracking.util.NumberGenerator;
 
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.validation.constraints.NotNull;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional
@@ -22,106 +27,115 @@ public class PatientService {
     }
 
     /**
-     * 创建患者
+     * 创建患者。
      */
-    public Patient createPatient(Patient patient) {
+    public PatientResponse createPatient(PatientRequest request) {
 
-        if (patient == null) {
-            throw new IllegalArgumentException("Patient cannot be null");
-        }
+        Patient patient = new Patient();
 
-        if (patient.getPatientNo() == null ||
-                patient.getPatientNo().isBlank()) {
-            throw new IllegalArgumentException(
-                    "Patient number cannot be empty");
-        }
+        patient.setPatientNo(NumberGenerator.generatePatientNo());
+        patient.setPatientName(request.getPatientName());
+        patient.setGender(request.getGender());
+        patient.setBirthDate(request.getBirthDate());
+        patient.setPhone(request.getPhone());
 
-        if (patient.getPatientName() == null ||
-                patient.getPatientName().isBlank()) {
-            throw new IllegalArgumentException(
-                    "Patient name cannot be empty");
-        }
+        Patient savedPatient = patientRepository.save(patient);
 
-        if (patientRepository.findByPatientNo(
-                patient.getPatientNo()).isPresent()) {
-            throw new IllegalArgumentException(
-                    "Patient number already exists: "
-                            + patient.getPatientNo());
-        }
-
-        return patientRepository.save(patient);
+        return convertToPatientResponse(savedPatient);
     }
 
     /**
-     * 根据 ID 查询患者
+     * 根据 ID 查询患者。
      */
+    @NotNull
     @Transactional(readOnly = true)
-    public Patient getPatientById(Long id) {
+    public PatientResponse getPatientById(Long id) {
 
-        return patientRepository.findById(id)
-                .orElseThrow(() ->
-                        new EntityNotFoundException(
-                                "Patient not found: " + id));
+        Patient patient = patientRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Patient not found with ID: " + id));
+
+        return convertToPatientResponse(patient);
     }
 
     /**
-     * 查询全部患者
+     * 查询所有患者。
      */
     @Transactional(readOnly = true)
-    public List<Patient> getAllPatients() {
+    public List<PatientResponse> getAllPatients() {
 
-        return patientRepository.findAll();
+        List<Patient> patients = patientRepository.findAll();
+
+        return convertToPatientResponse(patients);
     }
 
     /**
-     * 根据姓名搜索患者
+     * 根据患者姓名搜索。
      */
     @Transactional(readOnly = true)
-    public List<Patient> searchPatients(String patientName) {
+    public List<PatientResponse> searchPatients(String patientName) {
 
-        if (patientName == null || patientName.isBlank()) {
+        if (patientName == null || patientName.trim().isEmpty()) {
             return getAllPatients();
         }
 
-        return patientRepository.findByPatientName(
-                patientName.trim());
+        List<Patient> patients =
+                patientRepository.findByPatientName(patientName.trim());
+
+        return convertToPatientResponse(patients);
     }
 
     /**
-     * 更新患者信息
+     * 更新患者信息。
      */
-    public Patient updatePatient(
+    public PatientResponse updatePatient(
             Long id,
-            Patient updatedPatient) {
+            PatientRequest request) {
 
-        if (updatedPatient == null) {
-            throw new IllegalArgumentException(
-                    "Updated patient cannot be null");
+        Patient patient = patientRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Patient not found with ID: " + id));
+
+        patient.setPatientName(request.getPatientName());
+        patient.setGender(request.getGender());
+        patient.setBirthDate(request.getBirthDate());
+        patient.setPhone(request.getPhone());
+
+        Patient updatedPatient = patientRepository.save(patient);
+
+        return convertToPatientResponse(updatedPatient);
+    }
+
+    /**
+     * 将 Patient 转换为 PatientResponse。
+     */
+    private PatientResponse convertToPatientResponse(Patient patient) {
+
+        if (patient == null) {
+            return null;
         }
 
-        Patient existingPatient = getPatientById(id);
+        PatientResponse response = new PatientResponse();
 
-        String newPatientNo = updatedPatient.getPatientNo();
+        response.setId(patient.getId());
+        response.setPatientNo(patient.getPatientNo());
+        response.setPatientName(patient.getPatientName());
+        response.setGender(patient.getGender());
+        response.setBirthDate(patient.getBirthDate());
+        response.setPhone(patient.getPhone());
+        response.setCreatedAt(patient.getCreatedAt());
 
-        if (newPatientNo == null || newPatientNo.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Patient number cannot be empty");
-        }
+        return response;
+    }
 
-        if (!existingPatient.getPatientNo().equals(newPatientNo)
-                && patientRepository.findByPatientNo(
-                        newPatientNo).isPresent()) {
-            throw new IllegalArgumentException(
-                    "Patient number already exists: " + newPatientNo);
-        }
+    /**
+     * 将 Patient 列表转换为 PatientResponse 列表。
+     */
+    private List<PatientResponse> convertToPatientResponse(
+            List<Patient> patients) {
 
-        existingPatient.setPatientNo(newPatientNo);
-        existingPatient.setPatientName(
-                updatedPatient.getPatientName());
-        existingPatient.setGender(updatedPatient.getGender());
-        existingPatient.setBirthDate(updatedPatient.getBirthDate());
-        existingPatient.setPhone(updatedPatient.getPhone());
-
-        return patientRepository.save(existingPatient);
+        return patients.stream()
+                .map(this::convertToPatientResponse)
+                .collect(Collectors.toList());
     }
 }
