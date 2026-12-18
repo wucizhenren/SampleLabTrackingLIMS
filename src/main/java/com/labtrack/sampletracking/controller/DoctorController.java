@@ -29,6 +29,9 @@ public class DoctorController {
 
     private final DoctorService doctorService;
 
+    /**
+     * Constructor injection.
+     */
     public DoctorController(DoctorService doctorService) {
         this.doctorService = doctorService;
     }
@@ -43,7 +46,11 @@ public class DoctorController {
             summary = "Create a new doctor",
             description = "Creates a doctor record."
     )
-    @PostMapping("/create")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Doctor created successfully."),
+            @ApiResponse(responseCode = "400", description = "Invalid doctor information.")
+    })
+    @PostMapping
     public ResponseEntity<DoctorResponse> createDoctor(
             @Valid @RequestBody DoctorRequest request) {
 
@@ -63,11 +70,13 @@ public class DoctorController {
             @ApiResponse(responseCode = "200", description = "Doctor found."),
             @ApiResponse(responseCode = "404", description = "No doctor exists with that ID.")
     })
-    @GetMapping("/getdoctor/{id}")
+    @GetMapping("/{id}")
     public ResponseEntity<DoctorResponse> getDoctor(
             @PathVariable Long id) {
 
-        return ResponseEntity.ok(doctorService.getDoctorById(id));
+        return ResponseEntity.ok(
+                doctorService.getDoctorById(id)
+        );
     }
 
     /**
@@ -76,34 +85,36 @@ public class DoctorController {
      * @return List of DoctorResponse objects.
      */
     @Operation(summary = "List all doctors")
-    @GetMapping("/listdoctors")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Doctors retrieved successfully.")
+    })
+    @GetMapping
     public ResponseEntity<List<DoctorResponse>> listDoctors() {
 
-        return ResponseEntity.ok(doctorService.getAllDoctors());
+        return ResponseEntity.ok(
+                doctorService.getAllDoctors()
+        );
     }
 
     /**
-     * Search for doctors using a specific column and search value.
+     * Search for doctors by name.
      *
-     * @param columnToSearch Column to search.
-     * @param searchValue Value used for searching.
+     * @param doctorName Doctor name used for searching.
      * @return List of matching DoctorResponse objects.
      */
     @Operation(
             summary = "Search for doctors",
-            description = "Searches doctors using a specified column and value."
+            description = "Searches doctors by doctor name."
     )
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Doctors successfully searched."),
-            @ApiResponse(responseCode = "403", description = "Invalid search column.")
+            @ApiResponse(responseCode = "200", description = "Doctors successfully searched.")
     })
     @GetMapping("/search")
     public ResponseEntity<List<DoctorResponse>> searchDoctors(
-            @RequestParam String columnToSearch,
-            @RequestParam String searchValue) {
+            @RequestParam String doctorName) {
 
         return ResponseEntity.ok(
-                doctorService.searchDoctors(columnToSearch, searchValue)
+                doctorService.searchDoctors(doctorName)
         );
     }
 
@@ -117,9 +128,10 @@ public class DoctorController {
     @Operation(summary = "Update doctor information")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Doctor successfully updated."),
+            @ApiResponse(responseCode = "400", description = "Invalid doctor information."),
             @ApiResponse(responseCode = "404", description = "No doctor exists with that ID.")
     })
-    @PutMapping("/updatedoctor/{id}")
+    @PutMapping("/{id}")
     public ResponseEntity<DoctorResponse> updateDoctor(
             @PathVariable Long id,
             @Valid @RequestBody DoctorRequest request) {

@@ -1,19 +1,20 @@
 
 package com.labtrack.sampletracking.controller;
 
-import com.labtrack.sampletracking.dto.request.SpecimenRequest;
-import com.labtrack.sampletracking.dto.request.SpecimenUpdateRequest;
-import com.labtrack.sampletracking.dto.request.SpecimenStatusRequest;
-import com.labtrack.sampletracking.dto.response.SpecimenResponse;
-import com.labtrack.sampletracking.model.SpecimenOrderItem;
-import com.labtrack.sampletracking.service.SpecimenService;
+import com.labtrack.sampletracking.dto.response.SpecimenEventResponse;
+import com.labtrack.sampletracking.dto.response.SpecimenTrajectoryResponse;
+import com.labtrack.sampletracking.service.SpecimenEventService;
 
-import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -21,146 +22,235 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+/**
+ * Controller class that handles specimen lifecycle event requests
+ * and delegates business operations to SpecimenEventService.
+ */
 @RestController
-@RequestMapping("/api/specimens")
-@Tag(name = "Specimens", description = "Operations for managing clinical specimens.")
-public class SpecimeneEventController {
+@RequestMapping("/api/specimen-events")
+@Validated
+@Tag(
+        name = "Specimen Events",
+        description = "Operations for managing specimen lifecycle events."
+)
+public class SpecimenEventController {
 
-    private final SpecimenService specimenService;
+    private final SpecimenEventService specimenEventService;
 
-    public SpecimenController(SpecimenService specimenService) {
-        this.specimenService = specimenService;
+    public SpecimenEventController(
+            SpecimenEventService specimenEventService) {
+        this.specimenEventService = specimenEventService;
     }
 
     /**
-     * Create a new specimen.
+     * Create a specimen lifecycle event.
+     *
+     * @param specimenId Specimen ID.
+     * @param eventType Event type.
+     * @param fromStatus Previous specimen status.
+     * @param toStatus New specimen status.
+     * @param operatorId Operator ID.
+     * @param eventTime Event time.
+     * @param location Event location.
+     * @param description Event description.
+     * @param extraData Additional event data.
+     * @return Created specimen event.
      */
-    @Operation(summary = "Create a new specimen")
+    @Operation(
+            summary = "Create a specimen event",
+            description = "Records a lifecycle event for a specimen."
+    )
     @ApiResponses({
-        @ApiResponse(responseCode = "201", description = "Specimen created successfully.")
+            @ApiResponse(
+                    responseCode = "201",
+                    description = "Specimen event successfully created."
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid event information."
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Specimen not found."
+            )
     })
     @PostMapping("/create")
-    public ResponseEntity<SpecimenResponse> createSpecimen(
-            @Valid @RequestBody SpecimenRequest request) {
+    public ResponseEntity<SpecimenEventResponse> createEvent(
+            @RequestParam @NotNull Long specimenId,
+            @RequestParam @NotBlank String eventType,
+            @RequestParam(required = false) String fromStatus,
+            @RequestParam(required = false) String toStatus,
+            @RequestParam(required = false) Long operatorId,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+            LocalDateTime eventTime,
+            @RequestParam(required = false) String location,
+            @RequestParam(required = false) String description,
+            @RequestParam(required = false) String extraData) {
 
-        SpecimenResponse created = specimenService.createSpecimen(request);
+        SpecimenEventResponse created =
+                specimenEventService.recordEvent(
+                        specimenId,
+                        eventType,
+                        fromStatus,
+                        toStatus,
+                        operatorId,
+                        eventTime,
+                        location,
+                        description,
+                        extraData
+                );
 
-        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(created);
     }
 
     /**
-     * Get a specimen by ID.
+     * Get a specimen event by ID.
+     *
+     * @param eventId Event ID.
+     * @return Specimen event information.
      */
-    @Operation(summary = "Get a specimen by ID")
+    @Operation(summary = "Get a specimen event by ID")
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Specimen found."),
-        @ApiResponse(responseCode = "404", description = "Specimen not found.")
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Specimen event found."
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Specimen event not found."
+            )
     })
-    @GetMapping("/getspecimen/{id}")
-    public ResponseEntity<SpecimenResponse> getSpecimen(
-            @PathVariable Long id) {
-
-        return ResponseEntity.ok(specimenService.getSpecimenById(id));
-    }
-
-    /**
-     * Get a specimen by specimen number.
-     */
-    @Operation(summary = "Get a specimen by specimen number")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Specimen found."),
-        @ApiResponse(responseCode = "404", description = "Specimen not found.")
-    })
-    @GetMapping("/getbyno/{specimenNo}")
-    public ResponseEntity<SpecimenResponse> getSpecimenByNo(
-            @PathVariable String specimenNo) {
-
-        return ResponseEntity.ok(specimenService.getSpecimenByNo(specimenNo));
-    }
-
-    /**
-     * List all specimens.
-     */
-    @Operation(summary = "List all specimens")
-    @GetMapping("/listspecimens")
-    public ResponseEntity<List<SpecimenResponse>> listSpecimens() {
-
-        return ResponseEntity.ok(specimenService.getAllSpecimens());
-    }
-
-    /**
-     * Search specimens by a specified field and value.
-     */
-    @Operation(summary = "Search specimens")
-    @GetMapping("/search")
-    public ResponseEntity<List<SpecimenResponse>> searchSpecimens(
-            @RequestParam String columnToSearch,
-            @RequestParam String searchValue) {
+    @GetMapping("/getevent/{eventId}")
+    public ResponseEntity<SpecimenEventResponse> getEvent(
+            @PathVariable Long eventId) {
 
         return ResponseEntity.ok(
-                specimenService.searchSpecimens(columnToSearch, searchValue));
+                specimenEventService.getEventById(eventId)
+        );
     }
 
     /**
-     * Update specimen information.
+     * Get all lifecycle events belonging to a specimen.
+     *
+     * @param specimenId Specimen ID.
+     * @return List of specimen events.
      */
-    @Operation(summary = "Update specimen information")
+    @Operation(
+            summary = "Get events by specimen ID",
+            description = "Retrieves all lifecycle events of a specified specimen."
+    )
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Specimen updated successfully."),
-        @ApiResponse(responseCode = "404", description = "Specimen not found.")
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Specimen events successfully retrieved."
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Specimen not found."
+            )
     })
-    @PutMapping("/updatespecimen/{id}")
-    public ResponseEntity<SpecimenResponse> updateSpecimen(
-            @PathVariable Long id,
-            @Valid @RequestBody SpecimenUpdateRequest request) {
+    @GetMapping("/byspecimen/{specimenId}")
+    public ResponseEntity<List<SpecimenEventResponse>> getSpecimenEvents(
+            @PathVariable Long specimenId) {
 
         return ResponseEntity.ok(
-                specimenService.updateSpecimenInfo(id, request));
+                specimenEventService.getEventsBySpecimenId(specimenId)
+        );
     }
 
     /**
-     * Update specimen lifecycle status.
+     * Get specimen events by event type.
+     *
+     * @param eventType Event type.
+     * @return List of matching events.
      */
-    @Operation(summary = "Update specimen lifecycle status")
+    @Operation(summary = "Get specimen events by event type")
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Specimen status updated."),
-        @ApiResponse(responseCode = "404", description = "Specimen not found.")
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Events successfully retrieved."
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid event type."
+            )
     })
-    @PatchMapping("/updatestatus/{id}")
-    public ResponseEntity<SpecimenResponse> updateStatus(
-            @PathVariable Long id,
-            @Valid @RequestBody SpecimenStatusRequest request) {
+    @GetMapping("/bytype")
+    public ResponseEntity<List<SpecimenEventResponse>> getEventsByType(
+            @RequestParam @NotBlank String eventType) {
 
         return ResponseEntity.ok(
-                specimenService.updateSpecimenStatus(id, request));
+                specimenEventService.getEventsByType(eventType)
+        );
     }
 
     /**
-     * Update specimen quality status.
+     * Get specimen events within a specified time range.
+     *
+     * @param startTime Start of the time range.
+     * @param endTime End of the time range.
+     * @return List of events within the time range.
      */
-    @Operation(summary = "Update specimen quality status")
+    @Operation(
+            summary = "Get specimen events by time range",
+            description = "Retrieves events between the specified start and end times."
+    )
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Specimen quality status updated."),
-        @ApiResponse(responseCode = "404", description = "Specimen not found.")
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Events successfully retrieved."
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid time range."
+            )
     })
-    @PatchMapping("/updatequalitystatus/{id}")
-    public ResponseEntity<SpecimenResponse> updateQualityStatus(
-            @PathVariable Long id,
-            @Valid @RequestBody SpecimenStatusRequest request) {
+    @GetMapping("/bytime")
+    public ResponseEntity<List<SpecimenEventResponse>> getEventsByTime(
+            @RequestParam
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+            LocalDateTime startTime,
+            @RequestParam
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+            LocalDateTime endTime) {
 
         return ResponseEntity.ok(
-                specimenService.updateQualityStatus(id, request));
+                specimenEventService.getEventsByTimeRange(
+                        startTime,
+                        endTime
+                )
+        );
     }
 
     /**
-     * Get order items associated with a specimen.
+     * Get the complete lifecycle trajectory of a specimen.
+     *
+     * @param specimenId Specimen ID.
+     * @return Complete specimen trajectory.
      */
-    @Operation(summary = "Get order items associated with a specimen")
-    @GetMapping("/{id}/orders")
-    public ResponseEntity<List<SpecimenOrderItem>> getSpecimenOrders(
-            @PathVariable Long id) {
+    @Operation(
+            summary = "Get specimen lifecycle trajectory",
+            description = "Retrieves specimen information and all its lifecycle events."
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Specimen trajectory successfully retrieved."
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Specimen not found."
+            )
+    })
+    @GetMapping("/trajectory/{specimenId}")
+    public ResponseEntity<SpecimenTrajectoryResponse> getSpecimenTrajectory(
+            @PathVariable Long specimenId) {
 
         return ResponseEntity.ok(
-                specimenService.getSpecimenOrderItems(id));
+                specimenEventService.getSpecimenTrajectory(specimenId)
+        );
     }
 }

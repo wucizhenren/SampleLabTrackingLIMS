@@ -1,12 +1,9 @@
 
 package com.labtrack.sampletracking.controller;
 
-import com.labtrack.sampletracking.dto.request.SpecimenRequest;
-import com.labtrack.sampletracking.dto.request.SpecimenUpdateRequest;
-import com.labtrack.sampletracking.dto.request.SpecimenStatusRequest;
-import com.labtrack.sampletracking.dto.response.SpecimenResponse;
-import com.labtrack.sampletracking.model.SpecimenOrderItem;
-import com.labtrack.sampletracking.service.SpecimenService;
+import com.labtrack.sampletracking.dto.request.NeedRequest;
+import com.labtrack.sampletracking.dto.response.NeedResponse;
+import com.labtrack.sampletracking.service.NeedService;
 
 import jakarta.validation.Valid;
 
@@ -21,146 +18,193 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+/**
+ * Controller for managing specimen processing needs.
+ */
 @RestController
-@RequestMapping("/api/specimens")
-@Tag(name = "Specimens", description = "Operations for managing clinical specimens.")
+@RequestMapping("/api/needs")
+@Tag(
+        name = "Needs",
+        description = "Operations for managing specimen processing needs."
+)
 public class NeedController {
 
-    private final SpecimenService specimenService;
+    private final NeedService needService;
 
-    public SpecimenController(SpecimenService specimenService) {
-        this.specimenService = specimenService;
+    public NeedController(NeedService needService) {
+        this.needService = needService;
     }
 
     /**
-     * Create a new specimen.
+     * Create a new processing need.
      */
-    @Operation(summary = "Create a new specimen")
+    @Operation(summary = "Create a new processing need")
     @ApiResponses({
-        @ApiResponse(responseCode = "201", description = "Specimen created successfully.")
+            @ApiResponse(
+                    responseCode = "201",
+                    description = "Processing need created successfully."
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid request parameters."
+            )
     })
-    @PostMapping("/create")
-    public ResponseEntity<SpecimenResponse> createSpecimen(
-            @Valid @RequestBody SpecimenRequest request) {
+    @PostMapping
+    public ResponseEntity<NeedResponse> createNeed(
+            @Valid @RequestBody NeedRequest request) {
 
-        SpecimenResponse created = specimenService.createSpecimen(request);
+        NeedResponse created = needService.createNeed(request);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     /**
-     * Get a specimen by ID.
+     * Generate a processing need from a specimen event.
      */
-    @Operation(summary = "Get a specimen by ID")
+    @Operation(summary = "Generate a processing need from a specimen event")
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Specimen found."),
-        @ApiResponse(responseCode = "404", description = "Specimen not found.")
+            @ApiResponse(responseCode = "200", description = "Processing need generated."),
+            @ApiResponse(responseCode = "404", description = "Specimen event not found.")
     })
-    @GetMapping("/getspecimen/{id}")
-    public ResponseEntity<SpecimenResponse> getSpecimen(
+    @PostMapping("/generate/from-event")
+    public ResponseEntity<NeedResponse> generateNeedFromEvent(
+            @RequestParam Long eventId,
+            @RequestParam String reasonType) {
+
+        return ResponseEntity.ok(
+                needService.generateNeedFromEvent(eventId, reasonType)
+        );
+    }
+
+    /**
+     * Generate a processing need from an alert.
+     */
+    @Operation(summary = "Generate a processing need from an alert")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Processing need generated."),
+            @ApiResponse(responseCode = "404", description = "Alert not found.")
+    })
+    @PostMapping("/generate/from-alert/{alertId}")
+    public ResponseEntity<NeedResponse> generateNeedFromAlert(
+            @PathVariable Long alertId) {
+
+        return ResponseEntity.ok(
+                needService.generateNeedFromAlert(alertId)
+        );
+    }
+
+    /**
+     * Get a processing need by ID.
+     */
+    @Operation(summary = "Get a processing need by ID")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Processing need found."),
+            @ApiResponse(responseCode = "404", description = "Processing need not found.")
+    })
+    @GetMapping("/{id}")
+    public ResponseEntity<NeedResponse> getNeed(
             @PathVariable Long id) {
 
-        return ResponseEntity.ok(specimenService.getSpecimenById(id));
+        return ResponseEntity.ok(needService.getNeedById(id));
     }
 
     /**
-     * Get a specimen by specimen number.
+     * Search processing needs by specimen ID.
      */
-    @Operation(summary = "Get a specimen by specimen number")
+    @Operation(summary = "Search processing needs by specimen ID")
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Specimen found."),
-        @ApiResponse(responseCode = "404", description = "Specimen not found.")
+            @ApiResponse(responseCode = "200", description = "Processing needs retrieved.")
     })
-    @GetMapping("/getbyno/{specimenNo}")
-    public ResponseEntity<SpecimenResponse> getSpecimenByNo(
-            @PathVariable String specimenNo) {
-
-        return ResponseEntity.ok(specimenService.getSpecimenByNo(specimenNo));
-    }
-
-    /**
-     * List all specimens.
-     */
-    @Operation(summary = "List all specimens")
-    @GetMapping("/listspecimens")
-    public ResponseEntity<List<SpecimenResponse>> listSpecimens() {
-
-        return ResponseEntity.ok(specimenService.getAllSpecimens());
-    }
-
-    /**
-     * Search specimens by a specified field and value.
-     */
-    @Operation(summary = "Search specimens")
     @GetMapping("/search")
-    public ResponseEntity<List<SpecimenResponse>> searchSpecimens(
-            @RequestParam String columnToSearch,
-            @RequestParam String searchValue) {
+    public ResponseEntity<List<NeedResponse>> searchNeeds(
+            @RequestParam Long specimenId) {
 
         return ResponseEntity.ok(
-                specimenService.searchSpecimens(columnToSearch, searchValue));
+                needService.getNeedsBySpecimen(specimenId)
+        );
     }
 
     /**
-     * Update specimen information.
+     * Send a processing need.
      */
-    @Operation(summary = "Update specimen information")
+    @Operation(summary = "Send a processing need")
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Specimen updated successfully."),
-        @ApiResponse(responseCode = "404", description = "Specimen not found.")
+            @ApiResponse(responseCode = "200", description = "Processing need sent."),
+            @ApiResponse(responseCode = "404", description = "Processing need not found.")
     })
-    @PutMapping("/updatespecimen/{id}")
-    public ResponseEntity<SpecimenResponse> updateSpecimen(
-            @PathVariable Long id,
-            @Valid @RequestBody SpecimenUpdateRequest request) {
-
-        return ResponseEntity.ok(
-                specimenService.updateSpecimenInfo(id, request));
-    }
-
-    /**
-     * Update specimen lifecycle status.
-     */
-    @Operation(summary = "Update specimen lifecycle status")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Specimen status updated."),
-        @ApiResponse(responseCode = "404", description = "Specimen not found.")
-    })
-    @PatchMapping("/updatestatus/{id}")
-    public ResponseEntity<SpecimenResponse> updateStatus(
-            @PathVariable Long id,
-            @Valid @RequestBody SpecimenStatusRequest request) {
-
-        return ResponseEntity.ok(
-                specimenService.updateSpecimenStatus(id, request));
-    }
-
-    /**
-     * Update specimen quality status.
-     */
-    @Operation(summary = "Update specimen quality status")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Specimen quality status updated."),
-        @ApiResponse(responseCode = "404", description = "Specimen not found.")
-    })
-    @PatchMapping("/updatequalitystatus/{id}")
-    public ResponseEntity<SpecimenResponse> updateQualityStatus(
-            @PathVariable Long id,
-            @Valid @RequestBody SpecimenStatusRequest request) {
-
-        return ResponseEntity.ok(
-                specimenService.updateQualityStatus(id, request));
-    }
-
-    /**
-     * Get order items associated with a specimen.
-     */
-    @Operation(summary = "Get order items associated with a specimen")
-    @GetMapping("/{id}/orders")
-    public ResponseEntity<List<SpecimenOrderItem>> getSpecimenOrders(
+    @PostMapping("/{id}/send")
+    public ResponseEntity<NeedResponse> sendNeed(
             @PathVariable Long id) {
 
+        return ResponseEntity.ok(needService.sendNeed(id));
+    }
+
+    /**
+     * Receive a processing need.
+     */
+    @Operation(summary = "Receive a processing need")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Processing need received."),
+            @ApiResponse(responseCode = "404", description = "Processing need not found.")
+    })
+    @PostMapping("/{id}/receive")
+    public ResponseEntity<NeedResponse> receiveNeed(
+            @PathVariable Long id) {
+
+        return ResponseEntity.ok(needService.receiveNeed(id));
+    }
+
+    /**
+     * Assign a handler to a processing need.
+     */
+    @Operation(summary = "Assign a handler to a processing need")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Handler assigned successfully."),
+            @ApiResponse(responseCode = "404", description = "Processing need not found.")
+    })
+    @PatchMapping("/{id}/handler")
+    public ResponseEntity<NeedResponse> assignHandler(
+            @PathVariable Long id,
+            @RequestParam Long handlerId) {
+
         return ResponseEntity.ok(
-                specimenService.getSpecimenOrderItems(id));
+                needService.assignHandler(id, handlerId)
+        );
+    }
+
+    /**
+     * Update the status of a processing need.
+     */
+    @Operation(summary = "Update the status of a processing need")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Processing need status updated."),
+            @ApiResponse(responseCode = "404", description = "Processing need not found.")
+    })
+    @PatchMapping("/{id}/status")
+    public ResponseEntity<NeedResponse> updateNeedStatus(
+            @PathVariable Long id,
+            @RequestParam String newStatus) {
+
+        return ResponseEntity.ok(
+                needService.updateNeedStatus(id, newStatus)
+        );
+    }
+
+    /**
+     * Complete a processing need.
+     */
+    @Operation(summary = "Complete a processing need")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Processing need completed."),
+            @ApiResponse(responseCode = "404", description = "Processing need not found.")
+    })
+    @PostMapping("/{id}/complete")
+    public ResponseEntity<NeedResponse> completeNeed(
+            @PathVariable Long id,
+            @RequestParam String handleResult) {
+
+        return ResponseEntity.ok(
+                needService.completeNeed(id, handleResult)
+        );
     }
 }

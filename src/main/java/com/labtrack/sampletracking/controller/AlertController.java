@@ -1,16 +1,9 @@
 
 package com.labtrack.sampletracking.controller;
 
-import com.labtrack.sampletracking.dto.request.SpecimenRequest;
-import com.labtrack.sampletracking.dto.request.SpecimenUpdateRequest;
-import com.labtrack.sampletracking.dto.request.SpecimenStatusRequest;
-import com.labtrack.sampletracking.dto.response.SpecimenResponse;
-import com.labtrack.sampletracking.model.SpecimenOrderItem;
-import com.labtrack.sampletracking.service.SpecimenService;
+import com.labtrack.sampletracking.dto.response.AlertResponse;
+import com.labtrack.sampletracking.service.AlertService;
 
-import jakarta.validation.Valid;
-
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -21,146 +14,85 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+/**
+ * Controller for specimen alert operations.
+ *
+ * Provides APIs for querying alerts and updating alert status.
+ */
 @RestController
-@RequestMapping("/api/specimens")
-@Tag(name = "Specimens", description = "Operations for managing clinical specimens.")
+@RequestMapping("/api/alerts")
+@Tag(name = "Alerts", description = "Operations for managing specimen alerts.")
 public class AlertController {
 
-    private final SpecimenService specimenService;
+    private final AlertService alertService;
 
-    public SpecimenController(SpecimenService specimenService) {
-        this.specimenService = specimenService;
+    /**
+     * Constructor injection.
+     */
+    public AlertController(AlertService alertService) {
+        this.alertService = alertService;
     }
 
     /**
-     * Create a new specimen.
+     * Get an alert by ID.
+     *
+     * @param id alert ID
+     * @return AlertResponse
      */
-    @Operation(summary = "Create a new specimen")
+    @Operation(summary = "Get an alert by ID")
     @ApiResponses({
-        @ApiResponse(responseCode = "201", description = "Specimen created successfully.")
+            @ApiResponse(responseCode = "200", description = "Alert found."),
+            @ApiResponse(responseCode = "404", description = "Alert not found.")
     })
-    @PostMapping("/create")
-    public ResponseEntity<SpecimenResponse> createSpecimen(
-            @Valid @RequestBody SpecimenRequest request) {
-
-        SpecimenResponse created = specimenService.createSpecimen(request);
-
-        return ResponseEntity.status(HttpStatus.CREATED).body(created);
-    }
-
-    /**
-     * Get a specimen by ID.
-     */
-    @Operation(summary = "Get a specimen by ID")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Specimen found."),
-        @ApiResponse(responseCode = "404", description = "Specimen not found.")
-    })
-    @GetMapping("/getspecimen/{id}")
-    public ResponseEntity<SpecimenResponse> getSpecimen(
-            @PathVariable Long id) {
-
-        return ResponseEntity.ok(specimenService.getSpecimenById(id));
-    }
-
-    /**
-     * Get a specimen by specimen number.
-     */
-    @Operation(summary = "Get a specimen by specimen number")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Specimen found."),
-        @ApiResponse(responseCode = "404", description = "Specimen not found.")
-    })
-    @GetMapping("/getbyno/{specimenNo}")
-    public ResponseEntity<SpecimenResponse> getSpecimenByNo(
-            @PathVariable String specimenNo) {
-
-        return ResponseEntity.ok(specimenService.getSpecimenByNo(specimenNo));
-    }
-
-    /**
-     * List all specimens.
-     */
-    @Operation(summary = "List all specimens")
-    @GetMapping("/listspecimens")
-    public ResponseEntity<List<SpecimenResponse>> listSpecimens() {
-
-        return ResponseEntity.ok(specimenService.getAllSpecimens());
-    }
-
-    /**
-     * Search specimens by a specified field and value.
-     */
-    @Operation(summary = "Search specimens")
-    @GetMapping("/search")
-    public ResponseEntity<List<SpecimenResponse>> searchSpecimens(
-            @RequestParam String columnToSearch,
-            @RequestParam String searchValue) {
-
-        return ResponseEntity.ok(
-                specimenService.searchSpecimens(columnToSearch, searchValue));
-    }
-
-    /**
-     * Update specimen information.
-     */
-    @Operation(summary = "Update specimen information")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Specimen updated successfully."),
-        @ApiResponse(responseCode = "404", description = "Specimen not found.")
-    })
-    @PutMapping("/updatespecimen/{id}")
-    public ResponseEntity<SpecimenResponse> updateSpecimen(
-            @PathVariable Long id,
-            @Valid @RequestBody SpecimenUpdateRequest request) {
-
-        return ResponseEntity.ok(
-                specimenService.updateSpecimenInfo(id, request));
-    }
-
-    /**
-     * Update specimen lifecycle status.
-     */
-    @Operation(summary = "Update specimen lifecycle status")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Specimen status updated."),
-        @ApiResponse(responseCode = "404", description = "Specimen not found.")
-    })
-    @PatchMapping("/updatestatus/{id}")
-    public ResponseEntity<SpecimenResponse> updateStatus(
-            @PathVariable Long id,
-            @Valid @RequestBody SpecimenStatusRequest request) {
-
-        return ResponseEntity.ok(
-                specimenService.updateSpecimenStatus(id, request));
-    }
-
-    /**
-     * Update specimen quality status.
-     */
-    @Operation(summary = "Update specimen quality status")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Specimen quality status updated."),
-        @ApiResponse(responseCode = "404", description = "Specimen not found.")
-    })
-    @PatchMapping("/updatequalitystatus/{id}")
-    public ResponseEntity<SpecimenResponse> updateQualityStatus(
-            @PathVariable Long id,
-            @Valid @RequestBody SpecimenStatusRequest request) {
-
-        return ResponseEntity.ok(
-                specimenService.updateQualityStatus(id, request));
-    }
-
-    /**
-     * Get order items associated with a specimen.
-     */
-    @Operation(summary = "Get order items associated with a specimen")
-    @GetMapping("/{id}/orders")
-    public ResponseEntity<List<SpecimenOrderItem>> getSpecimenOrders(
+    @GetMapping("/{id}")
+    public ResponseEntity<AlertResponse> getAlert(
             @PathVariable Long id) {
 
         return ResponseEntity.ok(
-                specimenService.getSpecimenOrderItems(id));
+                alertService.getAlertById(id));
+    }
+
+    /**
+     * Update the processing status of an alert.
+     *
+     * @param id alert ID
+     * @param newStatus new alert status
+     * @return updated AlertResponse
+     */
+    @Operation(summary = "Update alert processing status")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200",
+                    description = "Alert status updated successfully."),
+            @ApiResponse(responseCode = "400",
+                    description = "Invalid alert status."),
+            @ApiResponse(responseCode = "404",
+                    description = "Alert not found.")
+    })
+    @PatchMapping("/{id}/status")
+    public ResponseEntity<AlertResponse> updateAlertStatus(
+            @PathVariable Long id,
+            @RequestParam String newStatus) {
+
+        return ResponseEntity.ok(
+                alertService.updateAlertStatus(id, newStatus));
+    }
+
+    /**
+     * Get all alerts associated with a specimen.
+     *
+     * @param specimenId specimen ID
+     * @return list of AlertResponse
+     */
+    @Operation(summary = "Get alerts associated with a specimen")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200",
+                    description = "Specimen alerts retrieved successfully.")
+    })
+    @GetMapping("/specimen/{specimenId}")
+    public ResponseEntity<List<AlertResponse>> getSpecimenAlerts(
+            @PathVariable Long specimenId) {
+
+        return ResponseEntity.ok(
+                alertService.getAlertsBySpecimen(specimenId));
     }
 }
