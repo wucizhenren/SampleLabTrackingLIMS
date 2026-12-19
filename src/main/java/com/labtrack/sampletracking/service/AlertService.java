@@ -1,17 +1,20 @@
 
 package com.labtrack.sampletracking.service;
 
+import com.labtrack.sampletracking.Exceptions.AlertNotFoundException;
 import com.labtrack.sampletracking.dto.response.AlertResponse;
 import com.labtrack.sampletracking.model.Alert;
 import com.labtrack.sampletracking.model.Specimen;
+import com.labtrack.sampletracking.model.SpecimenEvent;
 import com.labtrack.sampletracking.repository.AlertRepository;
+import com.labtrack.sampletracking.repository.SpecimenEventRepository;
 import com.labtrack.sampletracking.repository.SpecimenRepository;
 import com.labtrack.sampletracking.util.ConvertUtil;
 import com.labtrack.sampletracking.util.NumberGenerator;
 
-import jakarta.persistence.EntityNotFoundException;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,8 +22,8 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * Service layer for specimen alert operations.
@@ -39,6 +42,7 @@ public class AlertService {
 
     private final AlertRepository alertRepository;
     private final SpecimenRepository specimenRepository;
+    private final SpecimenEventRepository specimenEventRepository;
     private final ConvertUtil convertUtil;
 
     /**
@@ -82,10 +86,12 @@ public class AlertService {
      */
     public AlertService(
             AlertRepository alertRepository,
-            SpecimenRepository specimenRepository) {
+            SpecimenRepository specimenRepository,
+            SpecimenEventRepository specimenEventRepository) {
 
         this.alertRepository = alertRepository;
         this.specimenRepository = specimenRepository;
+        this.specimenEventRepository = specimenEventRepository;
         this.convertUtil = new ConvertUtil();
     }
 
@@ -104,6 +110,12 @@ public class AlertService {
             String alertType,
             BigDecimal thresholdValue,
             BigDecimal actualValue) {
+        return createAlert(specimen, alertType, thresholdValue, actualValue, null);
+    }
+
+    private AlertResponse createAlert(
+            Specimen specimen, String alertType, BigDecimal thresholdValue, BigDecimal actualValue,
+            LocalDateTime incidentStartedAt) {
 
         if (specimen == null || specimen.getId() == null) {
             throw new IllegalArgumentException(
@@ -117,20 +129,14 @@ public class AlertService {
                     "Unsupported alert type: " + alertType);
         }
 
-        // Avoid creating duplicate active alerts.
-        if (hasActiveAlert(specimen.getId(), alertType)) {
-
-            Alert existingAlert = alertRepository
-                    .findBySpecimenId(specimen.getId())
-                    .stream()
-                    .filter(alert ->
-                            alertType.equals(alert.getAlertType())
-                                    && ACTIVE_ALERT_STATUSES.contains(
-                                            alert.getAlertStatus()))
-                    .findFirst()
-                    .orElseThrow();
-
-            return convertUtil.convertToAlertResponse(existingAlert);
+        Optional<Alert> existing = alertRepository
+                .findBySpecimenIdAndAlertTypeOrderByAlertTimeDescIdDesc(specimen.getId(), alertType)
+                .stream()
+                .filter(alert -> ACTIVE_ALERT_STATUSES.contains(alert.getAlertStatus())
+                        || (incidentStartedAt != null && !alert.getAlertTime().isBefore(incidentStartedAt)))
+                .findFirst();
+        if (existing.isPresent()) {
+            return convertUtil.convertToAlertResponse(existing.get());
         }
 
         Alert alert = new Alert();
@@ -173,14 +179,13 @@ public class AlertService {
 
         for (Specimen specimen : specimens) {
 
-            if (specimen.getCollectedAt() == null) {
-                continue;
-            }
+            LocalDateTime transportStartedAt = specimenEventRepository
+                    .findFirstBySpecimenIdAndEventTypeAndToStatusOrderByEventTimeDescIdDesc(
+                            specimen.getId(), SpecimenEventService.STATUS_CHANGED, "IN_TRANSIT")
+                    .map(SpecimenEvent::getEventTime)
+                    .orElse(specimen.getCollectedAt());
 
-            long elapsedMinutes = Duration.between(
-                    specimen.getCollectedAt(),
-                    now
-            ).toMinutes();
+            long elapsedMinutes = Duration.between(transportStartedAt, now).toMinutes();
 
             if (elapsedMinutes >= transportTimeoutMinutes) {
 
@@ -188,7 +193,8 @@ public class AlertService {
                         specimen,
                         TRANSPORT_TIMEOUT,
                         BigDecimal.valueOf(transportTimeoutMinutes),
-                        BigDecimal.valueOf(elapsedMinutes)
+                        BigDecimal.valueOf(elapsedMinutes),
+                        transportStartedAt
                 );
             }
         }
@@ -203,7 +209,8 @@ public class AlertService {
         LocalDateTime now = LocalDateTime.now();
 
         List<Specimen> specimens =
-                specimenRepository.findByExpireAtBefore(now);
+                specimenRepository.findByExpireAtLessThanEqualAndCurrentStatusNotIn(
+                        now, Set.of("DISPOSED", "CANCELLED"));
 
         for (Specimen specimen : specimens) {
 
@@ -211,7 +218,8 @@ public class AlertService {
                     specimen,
                     SHELF_LIFE_EXPIRED,
                     null,
-                    null
+                    null,
+                    specimen.getExpireAt()
             );
         }
     }
@@ -219,30 +227,12 @@ public class AlertService {
     /**
      * Scan all specimens for supported alert conditions.
      */
+    @Scheduled(fixedDelayString = "${alert.scan-interval-ms:60000}")
     @Transactional
     public void scanAllSpecimens() {
 
         checkTransportTimeout();
         checkShelfLifeExpired();
-    }
-
-    /**
-     * Check whether an active alert already exists.
-     *
-     * @param specimenId specimen ID
-     * @param alertType alert type
-     * @return true if an active alert exists
-     */
-    private boolean hasActiveAlert(
-            Long specimenId,
-            String alertType) {
-
-        return alertRepository.findBySpecimenId(specimenId)
-                .stream()
-                .anyMatch(alert ->
-                        alertType.equals(alert.getAlertType())
-                                && ACTIVE_ALERT_STATUSES.contains(
-                                        alert.getAlertStatus()));
     }
 
     /**
@@ -256,7 +246,7 @@ public class AlertService {
 
         Alert alert = alertRepository.findById(id)
                 .orElseThrow(() ->
-                        new EntityNotFoundException(
+                        new AlertNotFoundException(
                                 "Alert not found with ID: " + id));
 
         return convertUtil.convertToAlertResponse(alert);
@@ -299,7 +289,7 @@ public class AlertService {
 
         Alert alert = alertRepository.findById(id)
                 .orElseThrow(() ->
-                        new EntityNotFoundException(
+                        new AlertNotFoundException(
                                 "Alert not found with ID: " + id));
 
         alert.setAlertStatus(newStatus);
@@ -323,7 +313,6 @@ public class AlertService {
             Specimen specimen,
             BigDecimal thresholdValue,
             BigDecimal actualValue) {
-
         if (specimen == null) {
             throw new IllegalArgumentException(
                     "Specimen cannot be null.");

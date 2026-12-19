@@ -5,6 +5,7 @@ import com.labtrack.sampletracking.model.SpecimenEvent;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Repository interface for SpecimenEvent database operations.
@@ -20,7 +21,10 @@ public interface SpecimenEventRepository extends JpaRepository<SpecimenEvent, Lo
      * @param specimenId The ID of the specimen
      * @return List of specimen events ordered by event time
      */
-    List<SpecimenEvent> findBySpecimenIdOrderByEventTimeAsc(Long specimenId);
+    List<SpecimenEvent> findBySpecimenIdOrderByEventTimeAscIdAsc(Long specimenId);
+
+    Optional<SpecimenEvent> findFirstBySpecimenIdAndEventTypeAndToStatusOrderByEventTimeDescIdDesc(
+            Long specimenId, String eventType, String toStatus);
 
     /**
      * Find events by event type.

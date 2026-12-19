@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Repository interface for Specimen database operations.
@@ -38,12 +39,7 @@ public interface SpecimenRepository extends JpaRepository<Specimen, Long> {
      */
     List<Specimen> findByCurrentStatus(String currentStatus);
 
-    /**
-     * Find all specimens whose expiration time is before the specified time.
-     *
-     * @param expireAt The expiration time threshold
-     * @return List of specimens expiring before the specified time
-     */
-    List<Specimen> findByExpireAtBefore(LocalDateTime expireAt);
+    List<Specimen> findByExpireAtLessThanEqualAndCurrentStatusNotIn(
+            LocalDateTime expireAt, Set<String> excludedStatuses);
 
 }

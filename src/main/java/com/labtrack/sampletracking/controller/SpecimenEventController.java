@@ -1,12 +1,15 @@
 
 package com.labtrack.sampletracking.controller;
 
+import com.labtrack.sampletracking.Exceptions.InvalidStateTransitionException;
 import com.labtrack.sampletracking.dto.response.SpecimenEventResponse;
 import com.labtrack.sampletracking.dto.response.SpecimenTrajectoryResponse;
 import com.labtrack.sampletracking.service.SpecimenEventService;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -58,7 +61,7 @@ public class SpecimenEventController {
      */
     @Operation(
             summary = "Create a specimen event",
-            description = "Records a lifecycle event for a specimen."
+            description = "Records a supplemental event. Use the specimen status API for lifecycle transitions."
     )
     @ApiResponses({
             @ApiResponse(
@@ -77,16 +80,22 @@ public class SpecimenEventController {
     @PostMapping("/create")
     public ResponseEntity<SpecimenEventResponse> createEvent(
             @RequestParam @NotNull Long specimenId,
-            @RequestParam @NotBlank String eventType,
+            @RequestParam @NotBlank @Size(max = 64) String eventType,
             @RequestParam(required = false) String fromStatus,
             @RequestParam(required = false) String toStatus,
-            @RequestParam(required = false) Long operatorId,
+            @RequestParam @Positive Long operatorId,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
             LocalDateTime eventTime,
-            @RequestParam(required = false) String location,
-            @RequestParam(required = false) String description,
+            @RequestParam(required = false) @Size(max = 128) String location,
+            @RequestParam(required = false) @Size(max = 500) String description,
             @RequestParam(required = false) String extraData) {
+
+        if (SpecimenEventService.STATUS_CHANGED.equalsIgnoreCase(eventType.trim())
+                || fromStatus != null || toStatus != null) {
+            throw new InvalidStateTransitionException(
+                    "Use the specimen status API to record a lifecycle transition.");
+        }
 
         SpecimenEventResponse created =
                 specimenEventService.recordEvent(

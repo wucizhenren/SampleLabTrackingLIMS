@@ -1,6 +1,7 @@
 
 package com.labtrack.sampletracking.service;
 
+import com.labtrack.sampletracking.Exceptions.SpecimenNotFoundException;
 import com.labtrack.sampletracking.dto.request.SpecimenRequest;
 import com.labtrack.sampletracking.dto.request.SpecimenStatusRequest;
 import com.labtrack.sampletracking.dto.request.SpecimenUpdateRequest;
@@ -106,7 +107,7 @@ public class SpecimenService {
     public SpecimenResponse getSpecimenById(Long id) {
 
         Specimen specimen = specimenRepository.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException(
+                .orElseThrow(() -> new SpecimenNotFoundException(
                         "Specimen not found with ID: " + id));
 
         return convertUtil.convertToSpecimenResponse(specimen);
@@ -126,7 +127,7 @@ public class SpecimenService {
                 specimenRepository.findBySpecimenNo(specimenNo);
 
         if (specimen == null) {
-            throw new EntityNotFoundException(
+            throw new SpecimenNotFoundException(
                     "Specimen not found with number: " + specimenNo);
         }
 
@@ -195,7 +196,7 @@ public class SpecimenService {
             SpecimenUpdateRequest request) {
 
         Specimen specimen = specimenRepository.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException(
+                .orElseThrow(() -> new SpecimenNotFoundException(
                         "Specimen not found with ID: " + id));
 
         specimen.setSpecimenType(request.getSpecimenType());
@@ -225,7 +226,7 @@ public class SpecimenService {
             SpecimenStatusRequest request) {
 
         Specimen specimen = specimenRepository.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException(
+                .orElseThrow(() -> new SpecimenNotFoundException(
                         "Specimen not found with ID: " + id));
 
         String oldStatus = specimen.getCurrentStatus();
@@ -249,7 +250,7 @@ public class SpecimenService {
         // 当前状态更新和事件记录处于同一事务中。
         specimenEventService.recordEvent(
                 id,
-                "STATUS_CHANGED",
+                SpecimenEventService.STATUS_CHANGED,
                 oldStatus,
                 newStatus,
                 request.getOperatorId(),
@@ -279,7 +280,7 @@ public class SpecimenService {
         }
 
         Specimen specimen = specimenRepository.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException(
+                .orElseThrow(() -> new SpecimenNotFoundException(
                         "Specimen not found with ID: " + id));
 
         specimen.setQualityStatus(qualityStatus);
@@ -301,7 +302,7 @@ public class SpecimenService {
             List<Long> orderItemIds) {
 
         specimenRepository.findById(specimenId)
-                .orElseThrow(() -> new EntityNotFoundException(
+                .orElseThrow(() -> new SpecimenNotFoundException(
                         "Specimen not found with ID: " + specimenId));
 
         List<SpecimenOrderItem> result = new ArrayList<>();
@@ -360,7 +361,7 @@ public class SpecimenService {
             Long specimenId) {
 
         if (!specimenRepository.existsById(specimenId)) {
-            throw new EntityNotFoundException(
+            throw new SpecimenNotFoundException(
                     "Specimen not found with ID: " + specimenId);
         }
 

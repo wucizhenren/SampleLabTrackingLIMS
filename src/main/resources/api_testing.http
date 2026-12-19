@@ -1,62 +1,24 @@
-## --------------- Sample APIs ----------------------------------
+@baseUrl = http://localhost:8080
+@specimenId = 1
+@operatorId = 1
 
-### Create a sample
+### 应用与数据库状态
+GET {{baseUrl}}/actuator/health
 
-POST http://localhost:8080/samples/create
+### 查看样本
+GET {{baseUrl}}/api/specimens/getspecimen/{{specimenId}}
+
+### 开始运输
+PATCH {{baseUrl}}/api/specimens/updatestatus/{{specimenId}}
 Content-Type: application/json
 
 {
-    "sampleType" : "Urine",
-    "parameterList" : "Steroids",
-    "batchDesc" : "This is an example testing sample desc for another sample"
+  "targetStatus": "IN_TRANSIT",
+  "operatorId": {{operatorId}}
 }
 
-### Get a sample based on the Sample ID
+### 查看样本轨迹
+GET {{baseUrl}}/api/specimen-events/trajectory/{{specimenId}}
 
-GET http://localhost:8080/samples/getsample/44
-
-### List all the samples available
-
-GET http://localhost:8080/samples/listsamples
-
-### Search for a sample by their column and a value.
-
-GET http://localhost:8080/samples/search?columnToSearch=sampleType&searchValue=urine
-
-### Update the status of a sample
-
-PATCH http://localhost:8080/samples/updatestatus/5?updatedStatus=archived
-
-### Enter or Update a value of a sample
-
-PATCH http://localhost:8080/samples/updatevalue/4?parameterList=Glucose&value=23.44
-
-### Delete a sample
-
-DELETE http://localhost:8080/samples/deletesample/27
-
-## ----------------------- Batch APIs ------------------------------------
-
-### Create a Batch
-
-POST  http://localhost:8080/batch/createBatch
-Content-Type: application/json
-
-{
-  "noOfSample": 5,
-  "batchDesc": "This is a new Batch with 3 samples",
-  "sampleParameterList": "LFT",
-  "sampleType": "Blood"
-}
-
-### List all the Batches
-
-GET http://localhost:8080/batch/listBatches
-
-### Get a batch
-
-GET http://localhost:8080/batch/getBatch/5
-
-### Delete a Batch
-
-DELETE http://localhost:8080/batch/deleteBatch/5?forceDelete=true
+### 查看样本告警
+GET {{baseUrl}}/api/alerts/specimen/{{specimenId}}

@@ -1,6 +1,7 @@
 
 package com.labtrack.sampletracking.service;
 
+import com.labtrack.sampletracking.Exceptions.SpecimenNotFoundException;
 import com.labtrack.sampletracking.dto.response.SpecimenEventResponse;
 import com.labtrack.sampletracking.dto.response.SpecimenTrajectoryResponse;
 import com.labtrack.sampletracking.model.Specimen;
@@ -23,6 +24,8 @@ import java.util.stream.Collectors;
 @Service
 @Transactional
 public class SpecimenEventService {
+
+    public static final String STATUS_CHANGED = "STATUS_CHANGED";
 
     private final SpecimenEventRepository specimenEventRepository;
     private final SpecimenRepository specimenRepository;
@@ -53,7 +56,7 @@ public class SpecimenEventService {
 
         // Check whether the specimen exists.
         if (!specimenRepository.existsById(specimenId)) {
-            throw new EntityNotFoundException(
+            throw new SpecimenNotFoundException(
                     "Specimen not found with ID: " + specimenId);
         }
 
@@ -99,13 +102,13 @@ public class SpecimenEventService {
             Long specimenId) {
 
         if (!specimenRepository.existsById(specimenId)) {
-            throw new EntityNotFoundException(
+            throw new SpecimenNotFoundException(
                     "Specimen not found with ID: " + specimenId);
         }
 
         List<SpecimenEvent> events =
                 specimenEventRepository
-                        .findBySpecimenIdOrderByEventTimeAsc(specimenId);
+                        .findBySpecimenIdOrderByEventTimeAscIdAsc(specimenId);
 
         return convertUtil.convertToEventResponse(events);
     }
@@ -159,12 +162,12 @@ public class SpecimenEventService {
             Long specimenId) {
 
         Specimen specimen = specimenRepository.findById(specimenId)
-                .orElseThrow(() -> new EntityNotFoundException(
+                .orElseThrow(() -> new SpecimenNotFoundException(
                         "Specimen not found with ID: " + specimenId));
 
         List<SpecimenEvent> events =
                 specimenEventRepository
-                        .findBySpecimenIdOrderByEventTimeAsc(specimenId);
+                        .findBySpecimenIdOrderByEventTimeAscIdAsc(specimenId);
 
         SpecimenTrajectoryResponse response =
                 new SpecimenTrajectoryResponse();

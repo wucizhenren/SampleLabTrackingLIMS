@@ -1,6 +1,9 @@
 
 package com.labtrack.sampletracking.service;
 
+import com.labtrack.sampletracking.Exceptions.InvalidStateTransitionException;
+import com.labtrack.sampletracking.Exceptions.AlertNotFoundException;
+import com.labtrack.sampletracking.Exceptions.NeedNotFoundException;
 import com.labtrack.sampletracking.dto.request.NeedRequest;
 import com.labtrack.sampletracking.dto.response.NeedResponse;
 import com.labtrack.sampletracking.model.Alert;
@@ -98,7 +101,7 @@ public class NeedService {
     public NeedResponse generateNeedFromAlert(Long alertId) {
 
         Alert alert = alertRepository.findById(alertId)
-                .orElseThrow(() -> new EntityNotFoundException(
+                .orElseThrow(() -> new AlertNotFoundException(
                         "Alert not found with ID: " + alertId));
 
         String reasonType;
@@ -135,7 +138,7 @@ public class NeedService {
         Need need = getNeedEntityById(needId);
 
         if (!"PENDING_SEND".equals(need.getNeedStatus())) {
-            throw new IllegalStateException(
+            throw new InvalidStateTransitionException(
                     "Only PENDING_SEND needs can be sent.");
         }
 
@@ -154,7 +157,7 @@ public class NeedService {
         Need need = getNeedEntityById(needId);
 
         if (!"SENT".equals(need.getNeedStatus())) {
-            throw new IllegalStateException(
+            throw new InvalidStateTransitionException(
                     "Only SENT needs can be received.");
         }
 
@@ -178,7 +181,7 @@ public class NeedService {
 
         if (!"RECEIVED".equals(need.getNeedStatus())
                 && !"PROCESSING".equals(need.getNeedStatus())) {
-            throw new IllegalStateException(
+            throw new InvalidStateTransitionException(
                     "Handler can only be assigned to RECEIVED or PROCESSING needs.");
         }
 
@@ -203,16 +206,19 @@ public class NeedService {
                     "Need status cannot be empty.");
         }
 
+        if ("PROCESSING".equals(newStatus) && need.getHandlerId() == null) {
+            throw new InvalidStateTransitionException("Assign a handler before processing a need.");
+        }
+        if ("COMPLETED".equals(newStatus)) {
+            throw new InvalidStateTransitionException("Use the completion API to provide a handling result.");
+        }
+
         validateStatusTransition(need.getNeedStatus(), newStatus);
 
         need.setNeedStatus(newStatus);
 
         if ("SENT".equals(newStatus)) {
             need.setSentAt(LocalDateTime.now());
-        }
-
-        if ("COMPLETED".equals(newStatus)) {
-            need.setHandledAt(LocalDateTime.now());
         }
 
         return convertUtil.convertToNeedResponse(
@@ -229,8 +235,12 @@ public class NeedService {
         Need need = getNeedEntityById(needId);
 
         if (!"PROCESSING".equals(need.getNeedStatus())) {
-            throw new IllegalStateException(
+            throw new InvalidStateTransitionException(
                     "Only PROCESSING needs can be completed.");
+        }
+
+        if (need.getHandlerId() == null) {
+            throw new InvalidStateTransitionException("Assign a handler before completing a need.");
         }
 
         if (handleResult == null || handleResult.trim().isEmpty()) {
@@ -281,7 +291,7 @@ public class NeedService {
     private Need getNeedEntityById(Long needId) {
 
         return needRepository.findById(needId)
-                .orElseThrow(() -> new EntityNotFoundException(
+                .orElseThrow(() -> new NeedNotFoundException(
                         "Need not found with ID: " + needId));
     }
 
@@ -327,15 +337,13 @@ public class NeedService {
                     "PROCESSING".equals(newStatus)
                     || "CANCELLED".equals(newStatus);
 
-            case "PROCESSING" ->
-                    "COMPLETED".equals(newStatus)
-                    || "CANCELLED".equals(newStatus);
+            case "PROCESSING" -> "CANCELLED".equals(newStatus);
 
             default -> false;
         };
 
         if (!valid) {
-            throw new IllegalStateException(
+            throw new InvalidStateTransitionException(
                     "Invalid need status transition: "
                             + currentStatus + " -> " + newStatus);
         }

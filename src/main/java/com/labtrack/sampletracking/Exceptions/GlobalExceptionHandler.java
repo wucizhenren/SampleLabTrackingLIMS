@@ -1,79 +1,85 @@
 package com.labtrack.sampletracking.Exceptions;
 
-
+import jakarta.persistence.EntityNotFoundException;
+import jakarta.validation.ConstraintViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-/**
- * Centralized exception handling for every {@code @RestController} in the
- * application. Replaces per-controller {@code @ExceptionHandler} methods so
- * every endpoint returns a consistent {@link ErrorResponse} body instead of
- * each controller deciding its own error format (or falling through to
- * Spring Boot's generic, detail-free 500 response).
- *
- * @author Debojyoti Mallick
- */
+import java.util.stream.Collectors;
+
 @RestControllerAdvice
-public class GlobalExceptionHandler {
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    /**
-     * A requested Sample doesn't exist -> 404.
-     */
-    @ExceptionHandler(SampleNotFoundException.class)
-    public ResponseEntity<ErrorResponse> handleSampleNotFound(SampleNotFoundException ex) {
-        ErrorResponse body =  new ErrorResponse( ErrorCodes.NOT_FOUND, ex.getErrorMessage(), HttpStatus.NOT_FOUND.value());
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
+    @ExceptionHandler(EntityNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNotFound(EntityNotFoundException ex) {
+        return error(HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND, ex.getMessage());
     }
 
-    /**
-     * Bad input that isn't a validation-annotation failure - e.g. an invalid
-     * search column, or a status transition that isn't logically allowed
-     * (see {@link IllegalUpdateException }) -> 403.
-     */
-
-    @ExceptionHandler(IllegalUpdateException.class)
-    public ResponseEntity<ErrorResponse> handleIllegalUpdate(IllegalUpdateException ex)
-    {
-        ErrorResponse body = new ErrorResponse(ErrorCodes.ILLEGAL_UPDATE , ex.getMessage(), HttpStatus.FORBIDDEN.value());
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(body);
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ErrorResponse> handleBadRequest(IllegalArgumentException ex) {
+        return error(HttpStatus.BAD_REQUEST, ErrorCodes.BAD_REQUEST, ex.getMessage());
     }
 
-    /**
-     * Bean Validation failures from {@code @Valid} on request DTOs (e.g. a
-     * missing {@code @NotBlank} field on {@code SampleRequest}) -> 400, with
-     * every failing field's message collected instead of just the first one.
-     */
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ErrorResponse> handleBeanValidation(MethodArgumentNotValidException ex)
-    {
-        String message = String.valueOf(ex.getBindingResult().getFieldError());
-        ErrorResponse body = new ErrorResponse(ErrorCodes.LOGICAL_ERROR , message, HttpStatus.BAD_REQUEST.value());
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException ex) {
+        String message = ex.getConstraintViolations().stream()
+                .map(violation -> violation.getPropertyPath() + ": " + violation.getMessage())
+                .collect(Collectors.joining("; "));
+        return error(HttpStatus.BAD_REQUEST, ErrorCodes.BAD_REQUEST, message);
     }
 
-    /**
-     * Fallback for anything not explicitly handled above -> 500. Deliberately
-     * generic to the client (no stack trace/internal details leaked), but
-     * still surfaced as a structured error.
-     */
+    @ExceptionHandler(InvalidStateTransitionException.class)
+    public ResponseEntity<ErrorResponse> handleStateConflict(InvalidStateTransitionException ex) {
+        return error(HttpStatus.CONFLICT, ErrorCodes.CONFLICT, ex.getMessage());
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataConflict(DataIntegrityViolationException ex) {
+        return error(HttpStatus.CONFLICT, ErrorCodes.CONFLICT,
+                "The operation conflicts with a database constraint.");
+    }
+
     @ExceptionHandler(RuntimeException.class)
-    public ResponseEntity<ErrorResponse> handleGenericLogicalError(RuntimeException ex)
-    {
-        ErrorResponse body = new ErrorResponse( ErrorCodes.INTERNAL_SERVER_ERROR, "Something went wrong. Please try again",
-                HttpStatus.INTERNAL_SERVER_ERROR.value());
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body);
+    public ResponseEntity<ErrorResponse> handleUnexpectedError(RuntimeException ex) {
+        log.error("Unexpected API error", ex);
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCodes.INTERNAL_SERVER_ERROR,
+                "An unexpected server error occurred.");
     }
 
-    /**
-     * A requested Batch doesn't exist -> 404.
-     */
-    @ExceptionHandler(BatchNotFoundException.class)
-    public ResponseEntity<ErrorResponse> handleBatchNotFoundError(BatchNotFoundException ex)
-    {
-        ErrorResponse body = new ErrorResponse(ErrorCodes.NOT_FOUND, ex.getErrorMessage(), 404);
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
+    @Override
+    protected ResponseEntity<Object> handleExceptionInternal(
+            Exception ex, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        HttpStatus knownStatus = HttpStatus.resolve(status.value());
+        String statusText = knownStatus != null ? knownStatus.getReasonPhrase() : "HTTP Error";
+        String message = statusText;
+        if (ex instanceof MethodArgumentNotValidException validation) {
+            message = validation.getBindingResult().getFieldErrors().stream()
+                    .map(field -> field.getField() + ": " + field.getDefaultMessage())
+                    .collect(Collectors.joining("; "));
+        } else if (ex instanceof HttpMessageNotReadableException) {
+            message = "Request body is missing or invalid.";
+        } else if (ex instanceof ErrorResponseException response
+                && status.is4xxClientError() && response.getBody().getDetail() != null) {
+            message = response.getBody().getDetail();
+        }
+        return super.handleExceptionInternal(ex, new ErrorResponse(statusText, message, status.value()),
+                headers, status, request);
+    }
+
+    private ResponseEntity<ErrorResponse> error(HttpStatus status, String statusText, String message) {
+        return ResponseEntity.status(status).body(new ErrorResponse(statusText, message, status.value()));
     }
 }

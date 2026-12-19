@@ -1,6 +1,7 @@
 
 package com.labtrack.sampletracking.service;
 
+import com.labtrack.sampletracking.Exceptions.TestOrderNotFoundException;
 import com.labtrack.sampletracking.dto.request.TestOrderRequest;
 import com.labtrack.sampletracking.dto.response.TestOrderResponse;
 import com.labtrack.sampletracking.model.OrderItem;
@@ -78,7 +79,7 @@ public class TestOrderService {
 
         TestOrder order = testOrderRepository.findById(id)
                 .orElseThrow(() ->
-                        new EntityNotFoundException(
+                        new TestOrderNotFoundException(
                                 "Test order not found with ID: " + id));
 
         return getOrderResponse(order);
@@ -122,7 +123,7 @@ public class TestOrderService {
 
         TestOrder order = testOrderRepository.findById(id)
                 .orElseThrow(() ->
-                        new EntityNotFoundException(
+                        new TestOrderNotFoundException(
                                 "Test order not found with ID: " + id));
 
         order.setStatus(updatedStatus.trim());
@@ -141,7 +142,7 @@ public class TestOrderService {
 
         TestOrder order = testOrderRepository.findById(orderId)
                 .orElseThrow(() ->
-                        new EntityNotFoundException(
+                        new TestOrderNotFoundException(
                                 "Test order not found with ID: " + orderId));
 
         if (testItemIds == null || testItemIds.isEmpty()) {
@@ -258,7 +259,7 @@ public class TestOrderService {
 
         TestOrder order = testOrderRepository.findById(id)
                 .orElseThrow(() ->
-                        new EntityNotFoundException(
+                        new TestOrderNotFoundException(
                                 "Test order not found with ID: " + id));
 
         // 先删除申请项目，再删除申请单

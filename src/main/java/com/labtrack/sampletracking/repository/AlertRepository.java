@@ -21,6 +21,8 @@ public interface AlertRepository extends JpaRepository<Alert, Long> {
      */
     List<Alert> findBySpecimenId(Long specimenId);
 
+    List<Alert> findBySpecimenIdAndAlertTypeOrderByAlertTimeDescIdDesc(Long specimenId, String alertType);
+
     /**
      * Find all alerts with a specific processing status.
      *

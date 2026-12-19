@@ -1,5 +1,6 @@
 package com.labtrack.sampletracking.service;
 
+import com.labtrack.sampletracking.Exceptions.InvalidStateTransitionException;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
@@ -90,14 +91,14 @@ public class SpecimenStateMachine {
     /**
      * 校验状态转换
      *
-     * 不允许转换时抛出 IllegalStateException。
+     * 不允许转换时抛出 InvalidStateTransitionException。
      */
     public void validateTransition(
             String currentStatus,
             String nextStatus) {
 
         if (!canTransition(currentStatus, nextStatus)) {
-            throw new IllegalStateException(
+            throw new InvalidStateTransitionException(
                     "Invalid specimen status transition: "
                             + currentStatus + " -> " + nextStatus
             );
