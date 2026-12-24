@@ -6,8 +6,8 @@ spring:
     name: sample-tracking-api
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3306/specimen_management}
-    username: ${DB_USERNAME:root}
-    password: ${DB_PASSWORD:}
+    username: ${DB_USERNAME:gallon}
+    password: ${DB_PASSWORD:Mysql@2026Test}
   jpa:
     hibernate:
       ddl-auto: update
