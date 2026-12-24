@@ -41,12 +41,13 @@ class SpecimenServiceTest {
     @Mock private SpecimenOrderItemRepository links;
     @Mock private OrderItemRepository orderItems;
     @Mock private SpecimenEventService events;
+    @Mock private SceneNodeService sceneNodes;
 
     private SpecimenService service;
 
     @BeforeEach
     void setUp() {
-        service = new SpecimenService(specimens, links, orderItems, new SpecimenStateMachine(), events);
+        service = new SpecimenService(specimens, links, orderItems, new SpecimenStateMachine(), events, sceneNodes);
     }
 
     @Test
@@ -85,7 +86,7 @@ class SpecimenServiceTest {
     @Test
     void changingStatusPersistsLocationAndRecordsTransition() {
         Specimen specimen = specimen(5L, 10L, "WAITING_TRANSPORT", "BLOOD");
-        when(specimens.findById(5L)).thenReturn(Optional.of(specimen));
+        when(specimens.findByIdForUpdate(5L)).thenReturn(Optional.of(specimen));
         when(specimens.save(any(Specimen.class))).then(returnsFirstArg());
 
         SpecimenResponse result = service.updateSpecimenStatus(5L, transitionTo("IN_TRANSIT"));
@@ -93,13 +94,13 @@ class SpecimenServiceTest {
         assertThat(result.getCurrentStatus()).isEqualTo("IN_TRANSIT");
         assertThat(result.getCurrentLocation()).isEqualTo("Dispatch");
         verify(events).recordEvent(eq(5L), eq(SpecimenEventService.STATUS_CHANGED), eq("WAITING_TRANSPORT"),
-                eq("IN_TRANSIT"), eq(12L), any(LocalDateTime.class), eq("Dispatch"), isNull(), isNull());
+                eq("IN_TRANSIT"), eq(12L), any(LocalDateTime.class), eq("Dispatch"), isNull(), isNull(), isNull(), isNull());
     }
 
     @Test
     void illegalTransitionLeavesStatusAndEventsUnchanged() {
         Specimen specimen = specimen(5L, 10L, "WAITING_TRANSPORT", "BLOOD");
-        when(specimens.findById(5L)).thenReturn(Optional.of(specimen));
+        when(specimens.findByIdForUpdate(5L)).thenReturn(Optional.of(specimen));
 
         assertThatThrownBy(() -> service.updateSpecimenStatus(5L, transitionTo("STORED")))
                 .isInstanceOf(InvalidStateTransitionException.class);
@@ -132,7 +133,7 @@ class SpecimenServiceTest {
     @Test
     void updatingBasicAndQualityInformationPreservesLifecycleStatus() {
         Specimen specimen = specimen(5L, 10L, "RECEIVED", "BLOOD");
-        when(specimens.findById(5L)).thenReturn(Optional.of(specimen));
+        when(specimens.findByIdForUpdate(5L)).thenReturn(Optional.of(specimen));
         when(specimens.save(any(Specimen.class))).then(returnsFirstArg());
         SpecimenUpdateRequest request = new SpecimenUpdateRequest();
         request.setSpecimenType("BLOOD");

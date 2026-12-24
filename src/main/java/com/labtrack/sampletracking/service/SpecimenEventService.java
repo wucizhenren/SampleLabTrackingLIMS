@@ -29,14 +29,17 @@ public class SpecimenEventService {
 
     private final SpecimenEventRepository specimenEventRepository;
     private final SpecimenRepository specimenRepository;
+    private final SceneNodeService sceneNodeService;
     private final ConvertUtil convertUtil;
 
     public SpecimenEventService(
             SpecimenEventRepository specimenEventRepository,
-            SpecimenRepository specimenRepository) {
+            SpecimenRepository specimenRepository,
+            SceneNodeService sceneNodeService) {
 
         this.specimenEventRepository = specimenEventRepository;
         this.specimenRepository = specimenRepository;
+        this.sceneNodeService = sceneNodeService;
         this.convertUtil = new ConvertUtil();
     }
 
@@ -53,12 +56,31 @@ public class SpecimenEventService {
             String location,
             String description,
             String extraData) {
+        return recordEvent(specimenId, eventType, fromStatus, toStatus, operatorId, eventTime,
+                location, description, extraData, null, null);
+    }
+
+    public SpecimenEventResponse recordEvent(
+            Long specimenId,
+            String eventType,
+            String fromStatus,
+            String toStatus,
+            Long operatorId,
+            LocalDateTime eventTime,
+            String location,
+            String description,
+            String extraData,
+            Long fromNodeId,
+            Long toNodeId) {
 
         // Check whether the specimen exists.
         if (!specimenRepository.existsById(specimenId)) {
             throw new SpecimenNotFoundException(
                     "Specimen not found with ID: " + specimenId);
         }
+
+        sceneNodeService.validateReference(fromNodeId);
+        sceneNodeService.validateReference(toNodeId);
 
         SpecimenEvent event = new SpecimenEvent();
 
@@ -71,6 +93,8 @@ public class SpecimenEventService {
         event.setEventTime(
                 eventTime != null ? eventTime : LocalDateTime.now());
         event.setLocation(location);
+        event.setFromNodeId(fromNodeId);
+        event.setToNodeId(toNodeId);
         event.setDescription(description);
         event.setExtraData(extraData);
 
@@ -176,6 +200,7 @@ public class SpecimenEventService {
         response.setSpecimenNo(specimen.getSpecimenNo());
         response.setSpecimenType(specimen.getSpecimenType());
         response.setCurrentStatus(specimen.getCurrentStatus());
+        response.setCurrentNodeId(specimen.getCurrentNodeId());
         response.setCollectedAt(specimen.getCollectedAt());
         response.setCreatedAt(specimen.getCreatedAt());
         response.setEvents(

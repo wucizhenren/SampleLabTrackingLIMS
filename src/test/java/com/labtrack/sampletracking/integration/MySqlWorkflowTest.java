@@ -32,9 +32,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -162,7 +164,68 @@ class MySqlWorkflowTest {
     }
 
     @Test
+    void specimenAndEventEndpointsPersistOptionalNodeReferences() throws Exception {
+        long originId = createSceneNode();
+        long destinationId = createSceneNode();
+        long patientId = createPatient();
+        long operatorId = createOperator();
+        long specimenId = create(post("/api/specimens/create"), Map.of(
+                "patientId", patientId, "collectorId", operatorId, "specimenType", "BLOOD",
+                "currentNodeId", originId, "currentLocation", "Collection desk")).path("id").asLong();
+        registerSpecimenCleanup(specimenId);
+
+        mvc.perform(put("/api/specimens/updatespecimen/{id}", specimenId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("specimenType", "BLOOD", "currentLocation", "Desk"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentNodeId").value(originId));
+
+        mvc.perform(patch("/api/specimens/updatestatus/{id}", specimenId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("targetStatus", "IN_TRANSIT",
+                                "operatorId", operatorId, "toNodeId", Long.MAX_VALUE))))
+                .andExpect(status().isNotFound());
+        assertThat(eventRepository.findBySpecimenIdOrderByEventTimeAscIdAsc(specimenId)).isEmpty();
+
+        mvc.perform(patch("/api/specimens/updatestatus/{id}", specimenId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("targetStatus", "IN_TRANSIT", "operatorId", operatorId,
+                                "toNodeId", destinationId, "location", "Dispatch desk"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentNodeId").value(destinationId))
+                .andExpect(jsonPath("$.currentLocation").value("Dispatch desk"));
+
+        mvc.perform(post("/api/specimen-events/create")
+                        .param("specimenId", Long.toString(specimenId))
+                        .param("operatorId", Long.toString(operatorId))
+                        .param("eventType", "NOTE")
+                        .param("fromNodeId", Long.toString(destinationId))
+                        .param("location", "Manual note"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.fromNodeId").value(destinationId))
+                .andExpect(jsonPath("$.toNodeId").value(nullValue()))
+                .andExpect(jsonPath("$.location").value("Manual note"));
+
+        mvc.perform(get("/api/specimen-events/trajectory/{id}", specimenId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentNodeId").value(destinationId))
+                .andExpect(jsonPath("$.events[0].fromNodeId").value(originId))
+                .andExpect(jsonPath("$.events[0].toNodeId").value(destinationId))
+                .andExpect(jsonPath("$.events[0].location").value("Dispatch desk"));
+
+        mvc.perform(put("/api/specimens/updatespecimen/{id}", specimenId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"specimenType":"BLOOD","currentNodeId":null,"currentLocation":"Off site"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentNodeId").value(nullValue()))
+                .andExpect(jsonPath("$.currentLocation").value("Off site"));
+    }
+
+    @Test
     void eventInsertFailureRollsBackSpecimenStateAndLocation() throws Exception {
+        long destinationId = createSceneNode();
         long patientId = createPatient();
         long operatorId = createOperator();
         long specimenId = createSpecimen(patientId, operatorId, List.of(), LocalDateTime.now().plusDays(1));
@@ -170,6 +233,7 @@ class MySqlWorkflowTest {
         request.setTargetStatus("IN_TRANSIT");
         request.setOperatorId(operatorId);
         request.setLocation("Dispatch");
+        request.setToNodeId(destinationId);
         // Call the service directly to force a database insert failure after MVC validation would normally run.
         request.setDescription("x".repeat(501));
 
@@ -179,8 +243,24 @@ class MySqlWorkflowTest {
         assertThat(specimenRepository.findById(specimenId)).hasValueSatisfying(specimen -> {
             assertThat(specimen.getCurrentStatus()).isEqualTo("WAITING_TRANSPORT");
             assertThat(specimen.getCurrentLocation()).isNull();
+            assertThat(specimen.getCurrentNodeId()).isNull();
         });
         assertThat(eventRepository.findBySpecimenIdOrderByEventTimeAscIdAsc(specimenId)).isEmpty();
+    }
+
+    private long createSceneNode() throws Exception {
+        String token = UUID.randomUUID().toString();
+        long buildingId = create(post("/api/laboratory/buildings"),
+                Map.of("buildingNo", token, "buildingName", "Test building")).path("id").asLong();
+        cleanups.push(() -> database.update("DELETE FROM building WHERE id = ?", buildingId));
+        long areaId = create(post("/api/laboratory/areas"),
+                Map.of("buildingId", buildingId, "areaNo", token, "areaName", "Test area")).path("id").asLong();
+        cleanups.push(() -> database.update("DELETE FROM laboratory_area WHERE id = ?", areaId));
+        long nodeId = create(post("/api/laboratory/nodes"), Map.of(
+                "areaId", areaId, "nodeNo", token, "nodeName", "Test node", "nodeType", "BENCH",
+                "posX", 0, "posY", 0, "posZ", 0)).path("id").asLong();
+        cleanups.push(() -> database.update("DELETE FROM scene_node WHERE id = ?", nodeId));
+        return nodeId;
     }
 
     private long createPatient() throws Exception {
@@ -200,6 +280,11 @@ class MySqlWorkflowTest {
         long id = create(post("/api/specimens/create"), Map.of(
                 "patientId", patientId, "collectorId", operatorId, "specimenType", "BLOOD",
                 "orderItemIds", orderItems, "expireAt", expiresAt.toString())).path("id").asLong();
+        registerSpecimenCleanup(id);
+        return id;
+    }
+
+    private void registerSpecimenCleanup(long id) {
         cleanups.push(() -> {
             database.update("UPDATE specimen SET current_status = 'CANCELLED' WHERE id = ?", id);
             database.update("DELETE FROM need WHERE specimen_id = ?", id);
@@ -208,7 +293,6 @@ class MySqlWorkflowTest {
             database.update("DELETE FROM specimen_order_item WHERE specimen_id = ?", id);
             database.update("DELETE FROM specimen WHERE id = ?", id);
         });
-        return id;
     }
 
     private MockHttpServletRequestBuilder statusChange(long specimenId, long operatorId, String next) throws Exception {

@@ -189,7 +189,8 @@ public class SpecimenController {
      * @param request Updated specimen information.
      * @return Updated SpecimenResponse.
      */
-    @Operation(summary = "Update specimen information")
+    @Operation(summary = "Update specimen information",
+            description = "Omit currentNodeId to keep the existing node or send null to clear it.")
     @ApiResponses({
             @ApiResponse(
                     responseCode = "200",
@@ -221,7 +222,9 @@ public class SpecimenController {
      * @param request Status update information.
      * @return Updated SpecimenResponse.
      */
-    @Operation(summary = "Update specimen lifecycle status")
+    @Operation(summary = "Update specimen lifecycle status",
+            description = "When toNodeId is provided, the status update moves the specimen to that node "
+                    + "and records its previous node and destination in the event.")
     @ApiResponses({
             @ApiResponse(
                     responseCode = "200",

@@ -27,6 +27,10 @@ public class SpecimenEventResponse {
 
     private String location;
 
+    private Long fromNodeId;
+
+    private Long toNodeId;
+
     private String description;
 
     private Map<String, Object> extraData;
@@ -106,6 +110,22 @@ public class SpecimenEventResponse {
 
     public void setLocation(String location) {
         this.location = location;
+    }
+
+    public Long getFromNodeId() {
+        return fromNodeId;
+    }
+
+    public void setFromNodeId(Long fromNodeId) {
+        this.fromNodeId = fromNodeId;
+    }
+
+    public Long getToNodeId() {
+        return toNodeId;
+    }
+
+    public void setToNodeId(Long toNodeId) {
+        this.toNodeId = toNodeId;
     }
 
     public String getDescription() {

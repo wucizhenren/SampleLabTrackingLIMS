@@ -50,6 +50,7 @@ public class ConvertUtil {
         response.setCurrentStatus(specimen.getCurrentStatus());
         response.setQualityStatus(specimen.getQualityStatus());
         response.setCurrentLocation(specimen.getCurrentLocation());
+        response.setCurrentNodeId(specimen.getCurrentNodeId());
         response.setStorageTemperature(specimen.getStorageTemperature());
         response.setExpireAt(specimen.getExpireAt());
         response.setCreatedAt(specimen.getCreatedAt());
@@ -99,6 +100,8 @@ public class ConvertUtil {
         response.setOperatorId(event.getOperatorId());
         response.setEventTime(event.getEventTime());
         response.setLocation(event.getLocation());
+        response.setFromNodeId(event.getFromNodeId());
+        response.setToNodeId(event.getToNodeId());
         response.setDescription(event.getDescription());
         response.setCreatedAt(event.getCreatedAt());
 

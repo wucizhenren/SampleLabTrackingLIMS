@@ -51,6 +51,9 @@ public class Specimen {
     @Column(name = "current_location", length = 128)
     private String currentLocation;
 
+    @Column(name = "current_node_id")
+    private Long currentNodeId;
+
     @Column(name = "storage_temperature", precision = 5, scale = 2)
     private BigDecimal storageTemperature;
 
@@ -170,6 +173,14 @@ public class Specimen {
 
     public void setCurrentLocation(String currentLocation) {
         this.currentLocation = currentLocation;
+    }
+
+    public Long getCurrentNodeId() {
+        return currentNodeId;
+    }
+
+    public void setCurrentNodeId(Long currentNodeId) {
+        this.currentNodeId = currentNodeId;
     }
 
     public BigDecimal getStorageTemperature() {

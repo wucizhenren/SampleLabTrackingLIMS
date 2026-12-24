@@ -2,10 +2,15 @@
 package com.labtrack.sampletracking.repository;
 
 import com.labtrack.sampletracking.model.Specimen;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -14,6 +19,10 @@ import java.util.Set;
  * for managing specimen information.
  */
 public interface SpecimenRepository extends JpaRepository<Specimen, Long> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from Specimen s where s.id = :id")
+    Optional<Specimen> findByIdForUpdate(@Param("id") Long id);
 
     /**
      * Find a specimen by specimen number.

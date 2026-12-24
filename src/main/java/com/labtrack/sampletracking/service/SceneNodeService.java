@@ -63,6 +63,13 @@ public class SceneNodeService {
         return SceneNodeResponse.from(node);
     }
 
+    @Transactional(readOnly = true)
+    public void validateReference(Long id) {
+        if (id != null && !repository.existsById(id)) {
+            throw new EntityNotFoundException("Scene node not found: " + id);
+        }
+    }
+
     private SceneNode find(Long id) {
         return repository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Scene node not found: " + id));

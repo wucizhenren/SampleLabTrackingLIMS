@@ -29,6 +29,8 @@ public class SpecimenResponse {
 
     private String currentLocation;
 
+    private Long currentNodeId;
+
     private BigDecimal storageTemperature;
 
     private LocalDateTime expireAt;
@@ -120,6 +122,14 @@ public class SpecimenResponse {
 
     public void setCurrentLocation(String currentLocation) {
         this.currentLocation = currentLocation;
+    }
+
+    public Long getCurrentNodeId() {
+        return currentNodeId;
+    }
+
+    public void setCurrentNodeId(Long currentNodeId) {
+        this.currentNodeId = currentNodeId;
     }
 
     public BigDecimal getStorageTemperature() {

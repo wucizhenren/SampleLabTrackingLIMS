@@ -38,6 +38,7 @@ public class SpecimenService {
     private final OrderItemRepository orderItemRepository;
     private final SpecimenStateMachine specimenStateMachine;
     private final SpecimenEventService specimenEventService;
+    private final SceneNodeService sceneNodeService;
     private final ConvertUtil convertUtil;
 
     public SpecimenService(
@@ -45,13 +46,15 @@ public class SpecimenService {
             SpecimenOrderItemRepository specimenOrderItemRepository,
             OrderItemRepository orderItemRepository,
             SpecimenStateMachine specimenStateMachine,
-            SpecimenEventService specimenEventService) {
+            SpecimenEventService specimenEventService,
+            SceneNodeService sceneNodeService) {
 
         this.specimenRepository = specimenRepository;
         this.specimenOrderItemRepository = specimenOrderItemRepository;
         this.orderItemRepository = orderItemRepository;
         this.specimenStateMachine = specimenStateMachine;
         this.specimenEventService = specimenEventService;
+        this.sceneNodeService = sceneNodeService;
         this.convertUtil = new ConvertUtil();
     }
 
@@ -62,6 +65,7 @@ public class SpecimenService {
      * @return 创建后的样本信息
      */
     public SpecimenResponse createSpecimen(SpecimenRequest request) {
+        sceneNodeService.validateReference(request.getCurrentNodeId());
 
         Specimen specimen = new Specimen();
 
@@ -77,6 +81,7 @@ public class SpecimenService {
         specimen.setCurrentStatus(specimenStateMachine.getInitialStatus());
         specimen.setQualityStatus("PENDING");
         specimen.setCurrentLocation(request.getCurrentLocation());
+        specimen.setCurrentNodeId(request.getCurrentNodeId());
         specimen.setStorageTemperature(request.getStorageTemperature());
         specimen.setExpireAt(request.getExpireAt());
         specimen.setRemark(request.getRemark());
@@ -195,9 +200,14 @@ public class SpecimenService {
             Long id,
             SpecimenUpdateRequest request) {
 
-        Specimen specimen = specimenRepository.findById(id)
+        Specimen specimen = specimenRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new SpecimenNotFoundException(
                         "Specimen not found with ID: " + id));
+
+        if (request.hasCurrentNodeId()) {
+            sceneNodeService.validateReference(request.getCurrentNodeId());
+            specimen.setCurrentNodeId(request.getCurrentNodeId());
+        }
 
         specimen.setSpecimenType(request.getSpecimenType());
         specimen.setContainerType(request.getContainerType());
@@ -225,7 +235,7 @@ public class SpecimenService {
             Long id,
             SpecimenStatusRequest request) {
 
-        Specimen specimen = specimenRepository.findById(id)
+        Specimen specimen = specimenRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new SpecimenNotFoundException(
                         "Specimen not found with ID: " + id));
 
@@ -237,6 +247,14 @@ public class SpecimenService {
                 oldStatus,
                 newStatus
         );
+
+        Long fromNodeId = null;
+        Long toNodeId = request.getToNodeId();
+        if (toNodeId != null) {
+            sceneNodeService.validateReference(toNodeId);
+            fromNodeId = specimen.getCurrentNodeId();
+            specimen.setCurrentNodeId(toNodeId);
+        }
 
         specimen.setCurrentStatus(newStatus);
 
@@ -257,7 +275,9 @@ public class SpecimenService {
                 LocalDateTime.now(),
                 request.getLocation(),
                 request.getDescription(),
-                null
+                null,
+                fromNodeId,
+                toNodeId
         );
 
         return convertUtil.convertToSpecimenResponse(updatedSpecimen);
@@ -279,7 +299,7 @@ public class SpecimenService {
                     "Quality status cannot be empty");
         }
 
-        Specimen specimen = specimenRepository.findById(id)
+        Specimen specimen = specimenRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new SpecimenNotFoundException(
                         "Specimen not found with ID: " + id));
 

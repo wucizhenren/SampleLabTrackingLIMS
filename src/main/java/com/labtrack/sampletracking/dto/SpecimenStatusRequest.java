@@ -22,6 +22,9 @@ public class SpecimenStatusRequest {
     @Size(max = 128, message = "Location cannot exceed 128 characters")
     private String location;
 
+    @Positive(message = "Destination node ID must be positive")
+    private Long toNodeId;
+
     @Size(max = 500, message = "Description cannot exceed 500 characters")
     private String description;
 
@@ -50,6 +53,14 @@ public class SpecimenStatusRequest {
 
     public void setLocation(String location) {
         this.location = location;
+    }
+
+    public Long getToNodeId() {
+        return toNodeId;
+    }
+
+    public void setToNodeId(Long toNodeId) {
+        this.toNodeId = toNodeId;
     }
 
     public String getDescription() {

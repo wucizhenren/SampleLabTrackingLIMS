@@ -47,6 +47,12 @@ public class SpecimenEvent {
     @Column(name = "location", length = 128)
     private String location;
 
+    @Column(name = "from_node_id")
+    private Long fromNodeId;
+
+    @Column(name = "to_node_id")
+    private Long toNodeId;
+
     @Column(name = "description", length = 500)
     private String description;
 
@@ -136,6 +142,22 @@ public class SpecimenEvent {
 
     public void setLocation(String location) {
         this.location = location;
+    }
+
+    public Long getFromNodeId() {
+        return fromNodeId;
+    }
+
+    public void setFromNodeId(Long fromNodeId) {
+        this.fromNodeId = fromNodeId;
+    }
+
+    public Long getToNodeId() {
+        return toNodeId;
+    }
+
+    public void setToNodeId(Long toNodeId) {
+        this.toNodeId = toNodeId;
     }
 
     public String getDescription() {

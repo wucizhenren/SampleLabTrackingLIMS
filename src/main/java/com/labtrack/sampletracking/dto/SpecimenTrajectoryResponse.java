@@ -18,6 +18,8 @@ public class SpecimenTrajectoryResponse {
 
     private String currentStatus;
 
+    private Long currentNodeId;
+
     private LocalDateTime collectedAt;
 
     private LocalDateTime createdAt;
@@ -60,6 +62,14 @@ public class SpecimenTrajectoryResponse {
 
     public void setCurrentStatus(String currentStatus) {
         this.currentStatus = currentStatus;
+    }
+
+    public Long getCurrentNodeId() {
+        return currentNodeId;
+    }
+
+    public void setCurrentNodeId(Long currentNodeId) {
+        this.currentNodeId = currentNodeId;
     }
 
     public LocalDateTime getCollectedAt() {

@@ -24,6 +24,11 @@ public class SpecimenUpdateRequest {
     @Size(max = 128, message = "Current location cannot exceed 128 characters")
     private String currentLocation;
 
+    @Positive(message = "Current node ID must be positive")
+    private Long currentNodeId;
+
+    private boolean currentNodeIdProvided;
+
     private BigDecimal storageTemperature;
 
     private LocalDateTime expireAt;
@@ -64,6 +69,19 @@ public class SpecimenUpdateRequest {
 
     public void setCurrentLocation(String currentLocation) {
         this.currentLocation = currentLocation;
+    }
+
+    public Long getCurrentNodeId() {
+        return currentNodeId;
+    }
+
+    public void setCurrentNodeId(Long currentNodeId) {
+        this.currentNodeId = currentNodeId;
+        this.currentNodeIdProvided = true;
+    }
+
+    public boolean hasCurrentNodeId() {
+        return currentNodeIdProvided;
     }
 
     public BigDecimal getStorageTemperature() {

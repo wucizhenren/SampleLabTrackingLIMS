@@ -57,6 +57,8 @@ public class SpecimenEventController {
      * @param location Event location.
      * @param description Event description.
      * @param extraData Additional event data.
+     * @param fromNodeId Optional origin scene node ID.
+     * @param toNodeId Optional destination scene node ID.
      * @return Created specimen event.
      */
     @Operation(
@@ -89,7 +91,9 @@ public class SpecimenEventController {
             LocalDateTime eventTime,
             @RequestParam(required = false) @Size(max = 128) String location,
             @RequestParam(required = false) @Size(max = 500) String description,
-            @RequestParam(required = false) String extraData) {
+            @RequestParam(required = false) String extraData,
+            @RequestParam(required = false) @Positive Long fromNodeId,
+            @RequestParam(required = false) @Positive Long toNodeId) {
 
         if (SpecimenEventService.STATUS_CHANGED.equalsIgnoreCase(eventType.trim())
                 || fromStatus != null || toStatus != null) {
@@ -107,7 +111,9 @@ public class SpecimenEventController {
                         eventTime,
                         location,
                         description,
-                        extraData
+                        extraData,
+                        fromNodeId,
+                        toNodeId
                 );
 
         return ResponseEntity

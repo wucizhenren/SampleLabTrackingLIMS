@@ -30,6 +30,7 @@ class SpecimenEventServiceTest {
 
     @Mock private SpecimenEventRepository events;
     @Mock private SpecimenRepository specimens;
+    @Mock private SceneNodeService sceneNodes;
     @InjectMocks private SpecimenEventService service;
 
     @Test
