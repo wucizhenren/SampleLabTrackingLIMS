@@ -58,6 +58,19 @@ public class NeedController {
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
+    @Operation(
+            summary = "List processing needs",
+            description = "Filters are optional and combined. PENDING also matches PENDING_SEND."
+    )
+    @GetMapping
+    public ResponseEntity<List<NeedResponse>> listNeeds(
+            @RequestParam(name = "specimenId", required = false) Long specimenId,
+            @RequestParam(name = "needStatus", required = false) String needStatus,
+            @RequestParam(name = "reasonType", required = false) String reasonType) {
+
+        return ResponseEntity.ok(needService.listNeeds(specimenId, needStatus, reasonType));
+    }
+
     /**
      * Generate a processing need from a specimen event.
      */

@@ -5,6 +5,7 @@ import com.labtrack.sampletracking.dto.request.TestOrderRequest;
 import com.labtrack.sampletracking.dto.response.TestOrderResponse;
 import com.labtrack.sampletracking.service.TestOrderService;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -38,6 +39,12 @@ public class TestOrderController {
 
     public TestOrderController(TestOrderService testOrderService) {
         this.testOrderService = testOrderService;
+    }
+
+    @Operation(summary = "List test orders")
+    @GetMapping
+    public ResponseEntity<List<TestOrderResponse>> listOrders() {
+        return ResponseEntity.ok(testOrderService.listOrders());
     }
 
     /**
@@ -103,6 +110,7 @@ public class TestOrderController {
      *
      * @param patientId Patient ID.
      * @param doctorId Doctor ID.
+     * @param request HTTP request carrying the search parameters.
      * @return List of matching test orders.
      */
     @Operation(
@@ -122,11 +130,13 @@ public class TestOrderController {
     })
     @GetMapping("/search")
     public ResponseEntity<List<TestOrderResponse>> searchOrders(
-            @RequestParam(required = false) Long patientId,
-            @RequestParam(required = false) Long doctorId) {
+            @RequestParam(name = "patientId", required = false) Long patientId,
+            @RequestParam(name = "doctorId", required = false) Long doctorId,
+            HttpServletRequest request) {
 
-        if ((patientId == null && doctorId == null)
-                || (patientId != null && doctorId != null)) {
+        boolean hasPatientId = request.getParameterMap().containsKey("patientId");
+        boolean hasDoctorId = request.getParameterMap().containsKey("doctorId");
+        if (hasPatientId == hasDoctorId || (patientId == null && doctorId == null)) {
             return ResponseEntity.badRequest().build();
         }
 

@@ -3,6 +3,7 @@ package com.labtrack.sampletracking.repository;
 
 import com.labtrack.sampletracking.model.Alert;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 import java.util.List;
 
@@ -11,7 +12,7 @@ import java.util.List;
  * Provides basic CRUD operations and custom query methods
  * for managing sample alerts.
  */
-public interface AlertRepository extends JpaRepository<Alert, Long> {
+public interface AlertRepository extends JpaRepository<Alert, Long>, JpaSpecificationExecutor<Alert> {
 
     /**
      * Find all alerts associated with a specific specimen.

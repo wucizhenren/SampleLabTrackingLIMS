@@ -33,6 +33,19 @@ public class AlertController {
         this.alertService = alertService;
     }
 
+    @Operation(
+            summary = "List alerts",
+            description = "Filters are optional and combined. ACTIVE also matches PENDING and PROCESSING."
+    )
+    @GetMapping
+    public ResponseEntity<List<AlertResponse>> listAlerts(
+            @RequestParam(name = "specimenId", required = false) Long specimenId,
+            @RequestParam(name = "alertStatus", required = false) String alertStatus,
+            @RequestParam(name = "alertType", required = false) String alertType) {
+
+        return ResponseEntity.ok(alertService.listAlerts(specimenId, alertStatus, alertType));
+    }
+
     /**
      * Get an alert by ID.
      *

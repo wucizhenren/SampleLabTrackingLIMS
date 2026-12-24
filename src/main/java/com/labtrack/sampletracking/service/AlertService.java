@@ -12,8 +12,10 @@ import com.labtrack.sampletracking.repository.SpecimenRepository;
 import com.labtrack.sampletracking.util.ConvertUtil;
 import com.labtrack.sampletracking.util.NumberGenerator;
 
-
+import jakarta.persistence.criteria.Predicate;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -266,6 +270,32 @@ public class AlertService {
                 alertRepository.findBySpecimenId(specimenId);
 
         return convertUtil.convertToAlertResponse(alerts);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AlertResponse> listAlerts(Long specimenId, String alertStatus, String alertType) {
+        Set<String> statuses = new HashSet<>();
+        if (alertStatus != null) {
+            statuses.add(alertStatus);
+            if ("ACTIVE".equals(alertStatus)) {
+                statuses.addAll(ACTIVE_ALERT_STATUSES);
+            }
+        }
+
+        Specification<Alert> filters = (root, query, builder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (specimenId != null) {
+                predicates.add(builder.equal(root.get("specimenId"), specimenId));
+            }
+            if (!statuses.isEmpty()) {
+                predicates.add(root.get("alertStatus").in(statuses));
+            }
+            if (alertType != null) {
+                predicates.add(builder.equal(root.get("alertType"), alertType));
+            }
+            return builder.and(predicates.toArray(Predicate[]::new));
+        };
+        return convertUtil.convertToAlertResponse(alertRepository.findAll(filters, Sort.by("id")));
     }
 
     /**

@@ -16,12 +16,16 @@ import com.labtrack.sampletracking.util.ConvertUtil;
 import com.labtrack.sampletracking.util.NumberGenerator;
 
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.criteria.Predicate;
 import jakarta.validation.constraints.NotNull;
 
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -283,6 +287,27 @@ public class NeedService {
                 needRepository.findBySpecimenId(specimenId);
 
         return convertUtil.convertToNeedResponse(needs);
+    }
+
+    @Transactional(readOnly = true)
+    public List<NeedResponse> listNeeds(Long specimenId, String needStatus, String reasonType) {
+        Specification<Need> filters = (root, query, builder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (specimenId != null) {
+                predicates.add(builder.equal(root.get("specimenId"), specimenId));
+            }
+            if (needStatus != null) {
+                List<String> statuses = "PENDING".equals(needStatus)
+                        ? List.of(needStatus, "PENDING_SEND")
+                        : List.of(needStatus);
+                predicates.add(root.get("needStatus").in(statuses));
+            }
+            if (reasonType != null) {
+                predicates.add(builder.equal(root.get("reasonType"), reasonType));
+            }
+            return builder.and(predicates.toArray(Predicate[]::new));
+        };
+        return convertUtil.convertToNeedResponse(needRepository.findAll(filters, Sort.by("id")));
     }
 
     /**

@@ -3,6 +3,8 @@ package com.labtrack.sampletracking.integration;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.labtrack.sampletracking.dto.request.SpecimenStatusRequest;
+import com.labtrack.sampletracking.model.Alert;
+import com.labtrack.sampletracking.repository.AlertRepository;
 import com.labtrack.sampletracking.repository.SpecimenEventRepository;
 import com.labtrack.sampletracking.repository.SpecimenOrderItemRepository;
 import com.labtrack.sampletracking.repository.SpecimenRepository;
@@ -51,6 +53,7 @@ class MySqlWorkflowTest {
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper json;
     @Autowired private JdbcTemplate database;
+    @Autowired private AlertRepository alertRepository;
     @Autowired private SpecimenRepository specimenRepository;
     @Autowired private SpecimenEventRepository eventRepository;
     @Autowired private SpecimenOrderItemRepository linkRepository;
@@ -97,6 +100,22 @@ class MySqlWorkflowTest {
         assertThat(orderItemId).isPositive();
         assertThat(order.path("orderItems").path(0).path("testItemId").asLong()).isEqualTo(itemId);
 
+        JsonNode orders = getList(get("/api/test-orders"));
+        assertThat(orders).filteredOn(entry -> entry.path("id").asLong() == orderId).singleElement()
+                .satisfies(entry -> {
+                    assertThat(entry.path("orderItems").path(0).path("id").asLong()).isEqualTo(orderItemId);
+                    assertThat(entry.path("orderItems").path(0).path("itemName").asText()).isEqualTo("Blood count");
+                });
+        assertThat(getList(get("/api/test-orders/search").param("patientId", Long.toString(patientId))))
+                .extracting(entry -> entry.path("id").asLong()).containsExactly(orderId);
+        assertThat(getList(get("/api/test-orders/search").param("doctorId", Long.toString(doctorId))))
+                .extracting(entry -> entry.path("id").asLong()).containsExactly(orderId);
+        mvc.perform(get("/api/test-orders/search")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/test-orders/search").param("patientId", Long.toString(patientId))
+                .param("doctorId", Long.toString(doctorId))).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/test-orders/search").param("patientId", Long.toString(patientId))
+                .param("doctorId", "")).andExpect(status().isBadRequest());
+
         long specimenId = createSpecimen(patientId, operatorId, List.of(orderItemId), LocalDateTime.now().plusDays(1));
         assertThat(linkRepository.findBySpecimenId(specimenId)).singleElement()
                 .satisfies(link -> assertThat(link.getOrderItemId()).isEqualTo(orderItemId));
@@ -120,6 +139,56 @@ class MySqlWorkflowTest {
         assertThat(trajectory.path("events")).extracting(event -> event.path("toStatus").asText())
                 .containsExactlyElementsOf(states);
         assertThat(trajectory.path("events").path(0).path("fromStatus").asText()).isEqualTo("WAITING_TRANSPORT");
+    }
+
+    @Test
+    void listEndpointsCombineOptionalNeedAndAlertFilters() throws Exception {
+        long patientId = createPatient();
+        long operatorId = createOperator();
+        LocalDateTime expiresAt = LocalDateTime.now().plusDays(1);
+        long firstSpecimenId = createSpecimen(patientId, operatorId, List.of(), expiresAt);
+        long secondSpecimenId = createSpecimen(patientId, operatorId, List.of(), expiresAt);
+        String specimenFilter = Long.toString(firstSpecimenId);
+
+        long pendingNeed = create(post("/api/needs"), Map.of(
+                "specimenId", firstSpecimenId, "reasonType", "TRANSPORT_TIMEOUT")).path("id").asLong();
+        long sentNeed = create(post("/api/needs"), Map.of(
+                "specimenId", secondSpecimenId, "reasonType", "HEMOLYSIS")).path("id").asLong();
+        mvc.perform(post("/api/needs/{id}/send", sentNeed)).andExpect(status().isOk());
+
+        assertThat(getList(get("/api/needs"))).extracting(entry -> entry.path("id").asLong())
+                .contains(pendingNeed, sentNeed);
+        assertThat(getList(get("/api/needs").param("specimenId", specimenFilter)))
+                .extracting(entry -> entry.path("id").asLong()).containsExactly(pendingNeed);
+        assertThat(getList(get("/api/needs").param("needStatus", "PENDING")))
+                .extracting(entry -> entry.path("id").asLong()).contains(pendingNeed).doesNotContain(sentNeed);
+        assertThat(getList(get("/api/needs").param("reasonType", "TRANSPORT_TIMEOUT")))
+                .extracting(entry -> entry.path("id").asLong()).contains(pendingNeed).doesNotContain(sentNeed);
+        assertThat(getList(get("/api/needs").param("specimenId", specimenFilter)
+                .param("needStatus", "PENDING").param("reasonType", "HEMOLYSIS"))).isEmpty();
+
+        long pendingAlert = saveAlert(firstSpecimenId, "TRANSPORT_TIMEOUT", "PENDING");
+        long resolvedAlert = saveAlert(firstSpecimenId, "TRANSPORT_TIMEOUT", "RESOLVED");
+        long otherTypeAlert = saveAlert(firstSpecimenId, "SHELF_LIFE_EXPIRED", "PENDING");
+        long processingAlert = saveAlert(secondSpecimenId, "TRANSPORT_TIMEOUT", "PROCESSING");
+
+        assertThat(getList(get("/api/alerts"))).extracting(entry -> entry.path("id").asLong())
+                .contains(pendingAlert, resolvedAlert, otherTypeAlert, processingAlert);
+        assertThat(getList(get("/api/alerts").param("specimenId", specimenFilter)))
+                .extracting(entry -> entry.path("id").asLong())
+                .containsExactly(pendingAlert, resolvedAlert, otherTypeAlert);
+        assertThat(getList(get("/api/alerts").param("alertStatus", "ACTIVE")))
+                .extracting(entry -> entry.path("id").asLong())
+                .contains(pendingAlert, otherTypeAlert, processingAlert).doesNotContain(resolvedAlert);
+        assertThat(getList(get("/api/alerts").param("alertType", "TRANSPORT_TIMEOUT")))
+                .extracting(entry -> entry.path("id").asLong())
+                .contains(pendingAlert, resolvedAlert, processingAlert).doesNotContain(otherTypeAlert);
+        assertThat(getList(get("/api/alerts").param("alertStatus", "ACTIVE").param("alertType", "TRANSPORT_TIMEOUT")))
+                .extracting(entry -> entry.path("id").asLong())
+                .contains(pendingAlert, processingAlert).doesNotContain(resolvedAlert, otherTypeAlert);
+        assertThat(getList(get("/api/alerts").param("specimenId", specimenFilter)
+                .param("alertStatus", "ACTIVE").param("alertType", "TRANSPORT_TIMEOUT")))
+                .extracting(entry -> entry.path("id").asLong()).containsExactly(pendingAlert);
     }
 
     @Test
@@ -303,6 +372,20 @@ class MySqlWorkflowTest {
     private JsonNode create(MockHttpServletRequestBuilder request, Map<String, ?> fields) throws Exception {
         return read(mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(fields)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+    }
+
+    private JsonNode getList(MockHttpServletRequestBuilder request) throws Exception {
+        return read(mvc.perform(request).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+    }
+
+    private long saveAlert(long specimenId, String alertType, String alertStatus) {
+        Alert alert = new Alert();
+        alert.setAlertNo("TEST-" + UUID.randomUUID());
+        alert.setSpecimenId(specimenId);
+        alert.setAlertType(alertType);
+        alert.setAlertStatus(alertStatus);
+        alert.setAlertTime(LocalDateTime.now());
+        return alertRepository.save(alert).getId();
     }
 
     private JsonNode awaitAlerts(long specimenId) throws Exception {

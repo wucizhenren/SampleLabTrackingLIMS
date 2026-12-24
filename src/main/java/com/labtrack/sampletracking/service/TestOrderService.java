@@ -15,6 +15,7 @@ import com.labtrack.sampletracking.util.NumberGenerator;
 
 import jakarta.persistence.EntityNotFoundException;
 
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +25,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Service layer for test order operations.
@@ -83,6 +85,28 @@ public class TestOrderService {
                                 "Test order not found with ID: " + id));
 
         return getOrderResponse(order);
+    }
+
+    @Transactional(readOnly = true)
+    public List<TestOrderResponse> listOrders() {
+        List<TestOrder> orders = testOrderRepository.findAll(Sort.by("id"));
+        if (orders.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> orderIds = orders.stream().map(TestOrder::getId).toList();
+        List<OrderItem> orderItems = orderItemRepository.findByOrderIdInOrderByIdAsc(orderIds);
+        Map<Long, List<OrderItem>> itemsByOrderId = orderItems.stream()
+                .collect(Collectors.groupingBy(OrderItem::getOrderId));
+
+        List<Long> itemIds = orderItems.stream().map(OrderItem::getTestItemId).distinct().toList();
+        Map<Long, TestItem> testItemsById = testItemRepository.findAllById(itemIds).stream()
+                .collect(Collectors.toMap(TestItem::getId, item -> item));
+
+        return orders.stream()
+                .map(order -> convertUtil.convertToOrderResponse(
+                        order, itemsByOrderId.getOrDefault(order.getId(), List.of()), testItemsById))
+                .toList();
     }
 
     /**
